@@ -1,0 +1,372 @@
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import { SUPABASE_URL, SUPABASE_KEY, SCHEMA } from './config.js';
+import { parseReport } from './report-parser.js';
+
+const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { db: { schema: SCHEMA } });
+
+/* ---------- helpers ---------- */
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const gbp = (v, dp = 0) => v == null || isNaN(v) ? '' : '£' + Number(v).toLocaleString('en-GB', { minimumFractionDigits: dp, maximumFractionDigits: dp });
+const num = (v, dp = 0) => v == null || isNaN(v) ? '' : Number(v).toLocaleString('en-GB', { maximumFractionDigits: dp });
+const pct = v => v == null || !isFinite(v) ? '' : v.toFixed(1) + '%';
+const MN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const mLabel = m => MN[+m.slice(5, 7) - 1] + ' ' + m.slice(2, 4);
+const fy = m => { const y = +m.slice(0, 4), mo = +m.slice(5, 7); const s = mo >= 4 ? y : y - 1; return 'FY' + String(s).slice(2) + '/' + String(s + 1).slice(2); };
+const fmtD = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+const status = (t, ok) => { const s = $('#status'); s.textContent = t || ''; s.hidden = !t; s.style.borderColor = ok ? 'var(--ink)' : ''; };
+function fail(e) { console.error(e); status('Error: ' + (e?.message || e)); }
+async function q(p) { const { data, error } = await p; if (error) throw error; return data; }
+async function fetchAll(build) {
+  const out = []; const size = 1000;
+  for (let from = 0; ; from += size) {
+    const rows = await q(build().range(from, from + size - 1));
+    out.push(...rows);
+    if (rows.length < size) return out;
+  }
+}
+
+/* ---------- state ---------- */
+const S = { groups: [], products: [], lists: [], forecasts: [], season: [] };
+
+/* ---------- routing ---------- */
+const views = ['products', 'seasonality', 'prices', 'forecasts', 'load'];
+function route() {
+  const signedIn = !!S.user;
+  $('#nav').hidden = !signedIn;
+  $('#v-login').hidden = signedIn;
+  const v = views.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'products';
+  for (const x of views) $('#v-' + x).hidden = !signedIn || x !== v;
+  for (const a of document.querySelectorAll('#nav a')) a.classList.toggle('on', a.dataset.v === v);
+  if (signedIn && !S.loaded?.[v]) loadView(v).catch(fail);
+}
+addEventListener('hashchange', route);
+
+async function loadView(v) {
+  S.loaded = S.loaded || {};
+  S.loaded[v] = true;
+  if (v === 'products') await loadProducts();
+  if (v === 'seasonality') await loadSeason();
+  if (v === 'prices') await loadPrices();
+  if (v === 'forecasts') await loadForecasts();
+  if (v === 'load') await loadReports();
+}
+
+/* ---------- auth ---------- */
+$('#loginForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  status('');
+  const { error } = await sb.auth.signInWithPassword({ email: $('#email').value, password: $('#password').value });
+  if (error) status(error.message);
+});
+sb.auth.onAuthStateChange((_e, session) => {
+  const was = !!S.user;
+  S.user = session?.user || null;
+  $('#who').innerHTML = S.user ? `${esc(S.user.email)} <button id="out">Sign out</button>` : '';
+  if (S.user) $('#out').onclick = () => sb.auth.signOut();
+  if (was !== !!S.user) { S.loaded = {}; route(); }
+});
+
+/* ---------- shared lookups ---------- */
+async function loadGroups() {
+  S.groups = await q(sb.from('product_group').select('id,name,is_deleted,sort_order').order('name'));
+  const opts = '<option value="">All groups</option>' + S.groups.map(g => `<option value="${g.id}">${esc(g.name)}</option>`).join('');
+  $('#fGroup').innerHTML = opts;
+  $('#fcGroup').innerHTML = opts;
+}
+async function loadProductBase() {
+  if (!S.groups.length) await loadGroups();
+  S.products = await fetchAll(() => sb.from('v_product').select('code,description,group_name,is_deleted,std_cost,current_price,units_last_12m,is_group_total').order('group_name').order('code'));
+}
+
+/* ---------- products ---------- */
+async function loadProducts() {
+  await loadProductBase();
+  renderProducts();
+}
+function renderProducts() {
+  const g = $('#fGroup').value, st = $('#fStatus').value, s = $('#q').value.trim().toLowerCase();
+  const gname = g ? S.groups.find(x => x.id == g)?.name : null;
+  const list = S.products.filter(p => (!gname || p.group_name === gname) && (st === 'all' || (st === 'deleted') === p.is_deleted)
+    && (!s || (p.code + ' ' + p.description + ' ' + p.group_name).toLowerCase().includes(s)));
+  const gOpts = sel => S.groups.map(x => `<option value="${x.id}"${x.name === sel ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
+  $('#tProducts tbody').innerHTML = list.map(p => `<tr class="${p.is_deleted ? 'del' : ''}">
+    <td><select data-code="${esc(p.code)}" data-f="group" aria-label="Group for ${esc(p.code)}">${gOpts(p.group_name)}</select></td>
+    <td>${esc(p.code)}</td><td>${esc(p.description)}</td>
+    <td class="n"><input data-code="${esc(p.code)}" data-f="cost" type="number" step="0.01" value="${p.std_cost == null ? '' : (+p.std_cost).toFixed(2)}" aria-label="Std cost for ${esc(p.code)}"></td>
+    <td class="n">${gbp(p.current_price, 2)}</td><td class="n">${num(p.units_last_12m)}</td>
+    <td>${p.is_group_total ? '<span class="tag">group total</span>' : ''}</td></tr>`).join('');
+  $('#pCount').textContent = `${list.length} of ${S.products.length} products shown.`;
+}
+for (const id of ['#q']) $(id).addEventListener('input', renderProducts);
+for (const id of ['#fGroup', '#fStatus']) $(id).addEventListener('change', renderProducts);
+$('#tProducts').addEventListener('change', async e => {
+  const el = e.target.closest('[data-code]'); if (!el) return;
+  const code = el.dataset.code;
+  try {
+    if (el.dataset.f === 'group') {
+      await q(sb.from('product').update({ group_id: +el.value }).eq('code', code));
+      const p = S.products.find(x => x.code === code), g = S.groups.find(x => x.id == el.value);
+      p.group_name = g.name; p.is_deleted = g.is_deleted;
+      status(`${code} moved to ${g.name}.`, true);
+      renderProducts();
+    } else {
+      const v = el.value === '' ? null : +el.value;
+      await q(sb.from('product').update({ std_cost: v }).eq('code', code));
+      S.products.find(x => x.code === code).std_cost = v;
+      status(`${code} standard cost saved.`, true);
+    }
+  } catch (err) { fail(err); }
+});
+
+/* ---------- seasonality ---------- */
+async function loadSeason() {
+  S.season = await q(sb.from('seasonality').select('*').order('month'));
+  renderSeason();
+}
+function renderSeason() {
+  const max = Math.max(...S.season.map(s => +s.share_pct), 1);
+  $('#tSeason tbody').innerHTML = S.season.map(s => `<tr><td>${['January','February','March','April','May','June','July','August','September','October','November','December'][s.month - 1]}</td>
+    <td class="n"><input type="number" step="0.001" data-m="${s.month}" value="${(+s.share_pct).toFixed(3)}" aria-label="Share for month ${s.month}"></td>
+    <td style="width:50%"><div class="sbar" style="width:${(+s.share_pct / max * 100).toFixed(1)}%"></div></td></tr>`).join('');
+  sumSeason();
+  $('#sBasis').textContent = S.season[0]?.basis ? 'Basis: ' + S.season[0].basis : '';
+}
+function sumSeason() {
+  const t = [...document.querySelectorAll('#tSeason input')].reduce((a, i) => a + (+i.value || 0), 0);
+  $('#sTotal').textContent = t.toFixed(3) + '%';
+  $('#sTotal').style.color = Math.abs(t - 100) > 0.01 ? 'var(--acc)' : '';
+}
+$('#tSeason').addEventListener('input', sumSeason);
+$('#sSave').onclick = async () => {
+  try {
+    const rows = [...document.querySelectorAll('#tSeason input')].map(i => ({ month: +i.dataset.m, share_pct: +i.value, basis: 'Edited by hand' }));
+    await q(sb.from('seasonality').upsert(rows));
+    status('Seasonality saved. New forecasts will use it.', true);
+    await loadSeason();
+  } catch (e) { fail(e); }
+};
+$('#sRefresh').onclick = async () => {
+  try { await q(sb.rpc('refresh_seasonality')); status('Seasonality recalculated from actuals.', true); await loadSeason(); } catch (e) { fail(e); }
+};
+
+/* ---------- price lists ---------- */
+async function loadPrices(selectId) {
+  if (!S.products.length) await loadProductBase();
+  S.lists = await q(sb.from('price_list').select('id,effective_from,name,notes').order('effective_from', { ascending: false }));
+  $('#plSel').innerHTML = S.lists.length ? S.lists.map(l => `<option value="${l.id}">${esc(l.name || 'From ' + fmtD(l.effective_from))} (from ${fmtD(l.effective_from)})</option>`).join('') : '<option value="">No price lists yet</option>';
+  if (selectId) $('#plSel').value = selectId;
+  $('#plCopy').disabled = $('#plPaste').disabled = !S.lists.length;
+  await loadListItems();
+}
+async function loadListItems() {
+  const id = +$('#plSel').value;
+  S.items = new Map();
+  if (id) for (const r of await fetchAll(() => sb.from('price_list_item').select('product_code,price').eq('price_list_id', id))) S.items.set(r.product_code, +r.price);
+  renderPrices();
+}
+function renderPrices() {
+  const L = S.lists.find(l => l.id == $('#plSel').value);
+  const s = $('#pq').value.trim().toLowerCase();
+  const act = S.products.filter(p => !p.is_deleted);
+  const list = act.filter(p => !s || (p.code + ' ' + p.description + ' ' + p.group_name).toLowerCase().includes(s));
+  $('#plInfo').textContent = L ? `${S.items.size} of ${act.length} active products priced. ${L.notes || ''}` : 'Create a price list to start.';
+  $('#tPrices tbody').innerHTML = L ? list.map(p => {
+    const v = S.items.get(p.code); const m = v && p.std_cost != null ? (v - p.std_cost) / v * 100 : null;
+    return `<tr><td>${esc(p.group_name)}</td><td>${esc(p.code)}</td><td>${esc(p.description)}</td>
+      <td class="n"><input type="number" step="0.01" data-code="${esc(p.code)}" value="${v == null ? '' : v.toFixed(2)}" aria-label="Price for ${esc(p.code)}"></td>
+      <td class="n">${gbp(p.std_cost, 2)}</td><td class="n">${pct(m)}</td></tr>`;
+  }).join('') : '';
+}
+$('#plSel').addEventListener('change', () => loadListItems().catch(fail));
+$('#pq').addEventListener('input', renderPrices);
+$('#tPrices').addEventListener('change', async e => {
+  const el = e.target.closest('input[data-code]'); if (!el) return;
+  const id = +$('#plSel').value, code = el.dataset.code;
+  try {
+    if (el.value === '') { await q(sb.from('price_list_item').delete().eq('price_list_id', id).eq('product_code', code)); S.items.delete(code); }
+    else { const v = Math.round(+el.value * 100) / 100; await q(sb.from('price_list_item').upsert({ price_list_id: id, product_code: code, price: v })); S.items.set(code, v); }
+    el.classList.remove('bad');
+  } catch (err) { el.classList.add('bad'); fail(err); }
+});
+const roundOpts = '<option value="0.01">Nearest penny</option><option value="0.05">Nearest 5p</option><option value="0.5">Nearest 50p</option><option value="1">Nearest £1</option>';
+$('#plFromAvg').onclick = () => dialog('New price list from average selling price', `
+  <p class="note">Runs <code>create_price_list_from_average()</code>: price = sales ÷ units for each product in the latest report, plus any uplift, rounded.</p>
+  <label>Effective from<input type="date" id="d1" value="2026-04-01" required></label>
+  <label>Uplift %<input type="number" id="d2" value="0" step="0.1"></label>
+  <label>Round to<select id="d3">${roundOpts}</select></label>`, async () => {
+  const id = await q(sb.rpc('create_price_list_from_average', { p_effective_from: $('#d1').value, p_uplift_pct: +$('#d2').value || 0, p_round_to: +$('#d3').value }));
+  await loadPrices(id); await loadProductBase(); renderProducts();
+});
+$('#plCopy').onclick = () => {
+  const L = S.lists.find(l => l.id == $('#plSel').value); if (!L) return;
+  const next = (+L.effective_from.slice(0, 4) + 1) + L.effective_from.slice(4);
+  dialog('New price list from ' + fmtD(L.effective_from) + ' + uplift', `
+    <p class="note">Runs <code>copy_price_list()</code>: every price in this list × (1 + uplift %), rounded.</p>
+    <label>Effective from<input type="date" id="d1" value="${next}" required></label>
+    <label>Uplift %<input type="number" id="d2" value="3" step="0.1"></label>
+    <label>Round to<select id="d3">${roundOpts}</select></label>`, async () => {
+    const id = await q(sb.rpc('copy_price_list', { p_from_effective: L.effective_from, p_new_effective: $('#d1').value, p_uplift_pct: +$('#d2').value || 0, p_round_to: +$('#d3').value }));
+    await loadPrices(id);
+  });
+};
+$('#plPaste').onclick = () => {
+  const id = +$('#plSel').value; if (!id) return;
+  dialog('Paste prices', `<p class="note">Copy two columns from Excel, product code then price. Codes not found are listed afterwards.</p><textarea id="d1" aria-label="Pasted prices"></textarea>`, async () => {
+    const codes = new Map(S.products.map(p => [p.code.toUpperCase(), p.code]));
+    const rows = [], miss = [];
+    for (const line of $('#d1').value.split(/\r?\n/)) {
+      const parts = line.split('\t').map(x => x.trim()).filter(Boolean);
+      if (parts.length < 2) continue;
+      const v = parseFloat(parts[parts.length - 1].replace(/[£,\s]/g, ''));
+      if (!isFinite(v)) continue;
+      const c = codes.get(parts[0].toUpperCase());
+      if (c) rows.push({ price_list_id: id, product_code: c, price: Math.round(v * 100) / 100 }); else miss.push(parts[0]);
+    }
+    if (!rows.length) throw new Error('No matching code and price pairs found.');
+    for (let i = 0; i < rows.length; i += 500) await q(sb.from('price_list_item').upsert(rows.slice(i, i + 500)));
+    await loadListItems();
+    status(`${rows.length} prices saved.${miss.length ? ' Not found: ' + miss.slice(0, 40).join(', ') + (miss.length > 40 ? '…' : '') : ''}`, true);
+  });
+};
+
+/* ---------- forecasts ---------- */
+async function loadForecasts(selectId) {
+  if (!S.groups.length) await loadGroups();
+  S.forecasts = await q(sb.from('forecast').select('*').order('created_at', { ascending: false }));
+  $('#fcSel').innerHTML = S.forecasts.length ? S.forecasts.map(f => `<option value="${f.id}">${esc(f.name)}</option>`).join('') : '<option value="">No forecasts yet</option>';
+  if (selectId) $('#fcSel').value = selectId;
+  if (!$('#fcGroup').dataset.init) {
+    const firstActive = S.groups.filter(g => !g.is_deleted).sort((a, b) => a.sort_order - b.sort_order)[0];
+    if (firstActive) $('#fcGroup').value = firstActive.id;
+    $('#fcGroup').dataset.init = 1;
+  }
+  await loadLines();
+}
+async function loadLines() {
+  const id = +$('#fcSel').value;
+  S.lines = []; S.fcMonths = [];
+  if (id) {
+    $('#fcSummary').innerHTML = '<p class="note">Loading…</p>';
+    const [lines, prods, summary] = await Promise.all([
+      fetchAll(() => sb.from('forecast_line').select('product_code,month,suggested_units,units').eq('forecast_id', id).order('product_code').order('month')),
+      S.products.length ? S.products : loadProductBase().then(() => S.products),
+      fetchAll(() => sb.from('v_forecast_summary').select('*').eq('forecast_id', id))
+    ]);
+    S.lines = lines; S.summary = summary;
+    S.fcMonths = [...new Set(lines.map(l => l.month.slice(0, 7)))].sort();
+  }
+  renderForecast();
+}
+function renderSummary() {
+  const by = {};
+  for (const r of S.summary || []) { const b = by[r.fin_year] ||= { u: 0, s: 0, m: 0, np: 0 }; b.u += +r.units || 0; b.s += +r.sales_value || 0; b.m += +r.margin_value || 0; b.np += +r.lines_without_price || 0; }
+  $('#fcSummary').innerHTML = Object.keys(by).length ? '<div class="sumgrid">' + Object.entries(by).sort().map(([k, b]) =>
+    `<div><span>${esc(k)}${k === 'FY26/27' ? ' (Oct–Mar only)' : ''}</span><b>${num(b.u)} units</b><span>${gbp(b.s)} sales · ${gbp(b.m)} margin${b.np ? ` · ${num(b.np)} lines have no price` : ''}</span></div>`).join('') + '</div>' : '';
+}
+function renderForecast() {
+  renderSummary();
+  const g = $('#fcGroup').value, gname = g ? S.groups.find(x => x.id == g)?.name : null, s = $('#fq').value.trim().toLowerCase();
+  const pmap = new Map(S.products.map(p => [p.code, p]));
+  const rows = new Map();
+  for (const l of S.lines) {
+    const p = pmap.get(l.product_code);
+    if (gname && p?.group_name !== gname) continue;
+    if (s && !(l.product_code + ' ' + (p?.description || '')).toLowerCase().includes(s)) continue;
+    if (!rows.has(l.product_code)) rows.set(l.product_code, { p, m: {} });
+    rows.get(l.product_code).m[l.month.slice(0, 7)] = l;
+  }
+  const cols = []; // months with an FY total after each March and at the end
+  S.fcMonths.forEach((m, i) => { cols.push({ m }); const nx = S.fcMonths[i + 1]; if (!nx || fy(nx) !== fy(m)) cols.push({ fy: fy(m) }); });
+  $('#tFc thead').innerHTML = '<tr><th>Group</th><th>Code</th><th>Description</th>' + cols.map(c => c.m ? `<th class="n">${mLabel(c.m)}</th>` : `<th class="n fy">${c.fy}</th>`).join('') + '</tr>';
+  const body = [...rows.values()].map(({ p, m }) => {
+    const code = p?.code || Object.values(m)[0].product_code;
+    return `<tr><td>${esc(p?.group_name)}</td><td>${esc(code)}</td><td>${esc(p?.description)}</td>` + cols.map(c => {
+      if (c.fy) return `<td class="n fy" data-fy="${c.fy}" data-code="${esc(code)}">${num(S.fcMonths.filter(x => fy(x) === c.fy).reduce((a, x) => a + (+m[x]?.units || 0), 0), 1)}</td>`;
+      const l = m[c.m]; if (!l) return '<td></td>';
+      const chg = Math.abs((+l.units) - (+l.suggested_units)) > 0.001;
+      return `<td class="n"><input type="number" step="1" data-code="${esc(code)}" data-month="${l.month}" value="${+l.units}" class="${chg ? 'chg' : ''}" title="Suggested ${num(l.suggested_units, 2)}" aria-label="${esc(code)} ${mLabel(c.m)}"></td>`;
+    }).join('') + '</tr>';
+  });
+  $('#tFc tbody').innerHTML = body.join('') || `<tr><td colspan="3" class="note">${S.forecasts.length ? 'No lines match.' : 'Create a forecast to start.'}</td></tr>`;
+}
+$('#fcSel').addEventListener('change', () => loadLines().catch(fail));
+$('#fcGroup').addEventListener('change', renderForecast);
+$('#fq').addEventListener('input', renderForecast);
+$('#tFc').addEventListener('change', async e => {
+  const el = e.target.closest('input[data-code]'); if (!el) return;
+  const id = +$('#fcSel').value, code = el.dataset.code, month = el.dataset.month, v = el.value === '' ? 0 : +el.value;
+  try {
+    await q(sb.from('forecast_line').update({ units: v }).eq('forecast_id', id).eq('product_code', code).eq('month', month));
+    const l = S.lines.find(x => x.product_code === code && x.month === month); l.units = v;
+    el.classList.toggle('chg', Math.abs(v - (+l.suggested_units)) > 0.001); el.classList.remove('bad');
+    const f = fy(month.slice(0, 7)), cell = el.closest('tr').querySelector(`td[data-fy="${f}"]`);
+    if (cell) cell.textContent = num(S.lines.filter(x => x.product_code === code && fy(x.month.slice(0, 7)) === f).reduce((a, x) => a + (+x.units || 0), 0), 1);
+    S.summary = await fetchAll(() => sb.from('v_forecast_summary').select('*').eq('forecast_id', id)); renderSummary();
+  } catch (err) { el.classList.add('bad'); fail(err); }
+});
+$('#fcNew').onclick = () => dialog('New forecast', `
+  <p class="note">Runs <code>create_forecast()</code>: for every active product, units sold in the latest 12 months × the seasonality share for each month.</p>
+  <label>Name<input id="d1" required placeholder="Budget FY27/28 v1"></label>
+  <label>First month<input type="month" id="d2" value="2026-10" required></label>
+  <label>Last month<input type="month" id="d3" value="2028-03" required></label>`, async () => {
+  const id = await q(sb.rpc('create_forecast', { p_name: $('#d1').value.trim(), p_start: $('#d2').value + '-01', p_end: $('#d3').value + '-01' }));
+  await loadForecasts(id);
+});
+
+/* ---------- load report ---------- */
+async function loadReports() {
+  const r = await q(sb.from('sales_report').select('*').order('report_month', { ascending: false }));
+  $('#tReports tbody').innerHTML = r.map(x => `<tr><td>${esc(mLabel(x.report_month))}</td><td>${esc(x.title)}</td><td class="n">${gbp(x.total_sales)}</td><td class="n">${gbp(x.total_margin)}</td><td>${esc(fmtD(x.loaded_at?.slice(0, 10)))}</td></tr>`).join('');
+}
+$('#file').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const pv = $('#preview');
+  try {
+    if (typeof XLSX === 'undefined') throw new Error('The spreadsheet reader did not load. Reload the page.');
+    const rep = parseReport(XLSX, XLSX.read(await f.arrayBuffer(), { type: 'array' }));
+    if (!rep.months.length || !rep.rows.length) throw new Error('No product groups found. Is this a PGSA report?');
+    const latest = rep.months[rep.months.length - 1];
+    if (!S.products.length) await loadProductBase();
+    const known = new Set(S.products.map(p => p.code));
+    const newCodes = rep.rows.filter(r => !known.has(r[0]));
+    const diff = rep.summary ? Math.abs(rep.summary - rep.salesTotal) : 0;
+    pv.innerHTML = `<div class="panel pad top-gap"><h3 style="margin-top:0">${esc(rep.title || f.name)}</h3><ul>
+      <li>${rep.months.length} months, ${mLabel(rep.months[0])} to ${mLabel(latest)}</li>
+      <li>${rep.rows.length} product lines in ${rep.groups.length} groups, ${gbp(rep.salesTotal)} sales${rep.summary ? (diff < 1 ? ', matches the report summary' : `, differs from the report summary ${gbp(rep.summary)} by ${gbp(diff)}`) : ''}</li>
+      <li>${newCodes.length} new product codes${newCodes.length ? ': ' + newCodes.slice(0, 15).map(r => esc(r[0])).join(', ') + (newCodes.length > 15 ? '…' : '') : ''}</li>
+      ${rep.warn.slice(0, 5).map(w => `<li>${esc(w)}</li>`).join('')}</ul>
+      <button class="pri" id="doLoad">Load into Supabase</button> <span id="loadMsg" class="note"></span></div>`;
+    $('#doLoad').onclick = async () => {
+      $('#doLoad').disabled = true;
+      try {
+        const month = latest + '-01';
+        await q(sb.rpc('start_report', { p_report_month: month, p_title: (rep.title || f.name) + ' PGSA', p_file: f.name, p_total_sales: Math.round(rep.salesTotal * 100) / 100 }));
+        for (let i = 0; i < rep.rows.length; i += 150) {
+          $('#loadMsg').textContent = `Loading lines ${i + 1}–${Math.min(i + 150, rep.rows.length)}…`;
+          await q(sb.rpc('load_report_rows', { p_report_month: month, p_groups: rep.groups, p_rows: rep.rows.slice(i, i + 150) }));
+        }
+        pv.innerHTML = '<div class="msg">Report loaded.</div>';
+        S.loaded = { load: true }; S.groups = []; S.products = [];
+        await loadReports(); await loadGroups();
+      } catch (err) { $('#doLoad').disabled = false; fail(err); }
+    };
+  } catch (err) { pv.innerHTML = `<div class="msg">${esc(err.message || err)}</div>`; }
+});
+
+/* ---------- generic dialog ---------- */
+let dFn = null;
+function dialog(title, body, fn) {
+  dFn = fn; $('#dTitle').textContent = title; $('#dBody').innerHTML = body; $('#dErr').hidden = true; $('#dOk').disabled = false;
+  $('#dlg').showModal();
+}
+const closeD = () => { $('#dlg').close(); dFn = null; };
+$('#dX').onclick = closeD; $('#dCancel').onclick = closeD;
+$('#dForm').addEventListener('submit', async e => {
+  e.preventDefault(); if (!dFn) return;
+  $('#dOk').disabled = true;
+  try { await dFn(); closeD(); status('Done.', true); }
+  catch (err) { $('#dErr').textContent = err.message || String(err); $('#dErr').hidden = false; $('#dOk').disabled = false; }
+});
+
+route();

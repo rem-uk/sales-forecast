@@ -1,0 +1,47 @@
+# REM sales forecast
+
+Screens for the unit sales forecast held in the `rem_forecast` schema of the **burwain** Supabase project.
+All data and all calculation rules live in Supabase, so everything the screens show can be checked in the
+Table Editor or SQL Editor. The web page only reads and writes those tables and calls the functions below.
+
+It is a static site (plain HTML and JavaScript, no build step) served by GitHub Pages.
+Users sign in with their burwain Supabase login. Row level security only lets signed-in users read or write.
+
+## Setup
+
+1. **Expose the schema to the API.** Supabase dashboard → Project Settings → Data API → *Exposed schemas*: add `rem_forecast`.
+2. **GitHub Pages.** Repository Settings → Pages → *Deploy from a branch*, branch `main`, folder `/ (root)`.
+3. **Users.** Anyone who should use the screens needs a user in Supabase → Authentication → Users.
+
+## Tables (`rem_forecast`)
+
+| Table | What it holds |
+|---|---|
+| `product_group` | Groups from the PGSA report. `is_deleted` = history only, never forecast. Deleted groups are named `z DELETION - …` so they sort last. |
+| `product` | Product master: code, description, group, standard cost. `is_group_total` marks a line standing for a whole group the report only gives as a total (spares). |
+| `sales_report` / `sales_report_line` | One row per report loaded, and the report's own 12-month units, sales and margin per product. |
+| `sales_actual` | Units sold per product per month. A newer report overwrites months it shares with an older one. |
+| `seasonality` | Global pattern: % of a year's units sold in each calendar month. Should total 100. |
+| `price_list` / `price_list_item` | Annual price lists. A list applies from `effective_from` until the next list starts. |
+| `forecast` / `forecast_line` | Named forecast versions; units per product per month. `suggested_units` = calculated, `units` = the figure used (edit this). |
+
+## Rules (functions and views)
+
+| Name | Rule |
+|---|---|
+| `refresh_seasonality()` | Each month's share = active products' units in that calendar month ÷ their total units, over the latest 12 months loaded. |
+| `create_forecast(name, start, end)` | For every product in a non-deleted group: units sold in the latest 12 months × that month's `seasonality.share_pct` ÷ 100. |
+| `price_on(code, date)` | Price from the newest price list on or before the date that prices the product. |
+| `create_price_list_from_average(date, uplift %, round to)` | Price = sales ÷ units in the latest report, × (1 + uplift), rounded. |
+| `copy_price_list(from date, new date, uplift %, round to)` | Every price in a list × (1 + uplift), rounded. |
+| `start_report(...)`, `load_report_rows(...)` | Load a PGSA report. New products and groups are added; existing products keep their group and description, only standard cost is refreshed. |
+| `fin_year(date)` | Financial year, April to March, e.g. `FY26/27`. |
+| `v_product` | Each product with group, today's price and last 12 months' units. |
+| `v_forecast_value` | Each forecast line with price in force that month, sales value = units × price, margin = units × (price − std cost). |
+| `v_forecast_summary` | `v_forecast_value` totalled by forecast, financial year and group. |
+
+## Files
+
+- `index.html`, `styles.css`, `app.js`: the screens.
+- `report-parser.js`: reads the PGSA Excel export in the browser.
+- `config.js`: Supabase URL and publishable key (safe to publish; access is controlled by row level security).

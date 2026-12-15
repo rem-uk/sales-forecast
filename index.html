@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>REM sales forecast</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header><div class="wrap">
+  <div class="top">
+    <div><h1>REM sales forecast</h1><div class="sub" id="sub">Supabase · burwain · rem_forecast</div></div>
+    <div id="who" class="who"></div>
+  </div>
+  <nav id="nav" hidden>
+    <a href="#products" data-v="products">Products</a>
+    <a href="#seasonality" data-v="seasonality">Seasonality</a>
+    <a href="#prices" data-v="prices">Price lists</a>
+    <a href="#forecasts" data-v="forecasts">Forecasts</a>
+    <a href="#load" data-v="load">Load report</a>
+  </nav>
+</div></header>
+
+<main class="wrap">
+  <div id="status" class="msg" hidden></div>
+
+  <section id="v-login" hidden>
+    <form id="loginForm" class="panel pad narrow">
+      <h2>Sign in</h2>
+      <p class="note">Use your burwain Supabase login.</p>
+      <label>Email<input type="email" id="email" autocomplete="username" required></label>
+      <label>Password<input type="password" id="password" autocomplete="current-password" required></label>
+      <button class="pri" type="submit">Sign in</button>
+    </form>
+  </section>
+
+  <section id="v-products" hidden>
+    <p class="note">Table: <code>product</code> joined to <code>product_group</code>. 12-month units come from <code>sales_actual</code>, price from the price list in force today (<code>price_on</code>). Products in a group with <code>is_deleted</code> ticked keep their history but are never forecast.</p>
+    <div class="bar">
+      <input type="search" id="q" placeholder="Search code, description or group" aria-label="Search">
+      <select id="fGroup" aria-label="Group"></select>
+      <select id="fStatus" aria-label="Status">
+        <option value="active">Active (forecast)</option>
+        <option value="deleted">Deleted (history only)</option>
+        <option value="all">All</option>
+      </select>
+    </div>
+    <div class="panel scroll"><table id="tProducts">
+      <thead><tr><th>Group</th><th>Code</th><th>Description</th><th class="n">Std cost</th><th class="n">Price today</th><th class="n">Units 12m</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <p class="note" id="pCount"></p>
+  </section>
+
+  <section id="v-seasonality" hidden>
+    <p class="note">Table: <code>seasonality</code>. The share of a year's units sold in each calendar month, used for every product when a forecast is built. Edit any month; the total should be 100%. <b>Recalculate</b> runs <code>refresh_seasonality()</code>, which resets every month from the actual units of all active products over the latest 12 months loaded.</p>
+    <div class="panel"><table id="tSeason">
+      <thead><tr><th>Month</th><th class="n">Share %</th><th>Bar</th></tr></thead>
+      <tbody></tbody>
+      <tfoot><tr><th>Total</th><th class="n" id="sTotal"></th><th></th></tr></tfoot>
+    </table></div>
+    <div class="bar top-gap"><button id="sSave" class="pri">Save changes</button><button id="sRefresh">Recalculate from actuals</button><span id="sBasis" class="note"></span></div>
+  </section>
+
+  <section id="v-prices" hidden>
+    <p class="note">Tables: <code>price_list</code> (one row per effective date) and <code>price_list_item</code> (price of each product in that list). A list applies from its date until the next list starts. Products with no price in a list fall back to the previous list; a forecast line with no price at all shows no value.</p>
+    <div class="bar">
+      <select id="plSel" aria-label="Price list"></select>
+      <button id="plFromAvg">New list from average selling price</button>
+      <button id="plCopy">New list from this one + uplift</button>
+      <button id="plPaste">Paste prices</button>
+    </div>
+    <div class="bar"><input type="search" id="pq" placeholder="Search" aria-label="Search prices"><span class="note" id="plInfo"></span></div>
+    <div class="panel scroll"><table id="tPrices">
+      <thead><tr><th>Group</th><th>Code</th><th>Description</th><th class="n">Price</th><th class="n">Std cost</th><th class="n">Margin</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+  </section>
+
+  <section id="v-forecasts" hidden>
+    <p class="note">Tables: <code>forecast</code> (named versions) and <code>forecast_line</code> (units per product per month). <code>create_forecast()</code> sets each line to: <i>units sold in the latest 12 months × that month's seasonality share</i>. That figure is kept in <code>suggested_units</code>; <code>units</code> starts the same and is the number you edit. Values come from <code>v_forecast_value</code>: units × price in force that month, margin = units × (price − std cost).</p>
+    <div class="bar">
+      <select id="fcSel" aria-label="Forecast"></select>
+      <button id="fcNew" class="pri">New forecast</button>
+      <select id="fcGroup" aria-label="Group"></select>
+      <input type="search" id="fq" placeholder="Search" aria-label="Search forecast">
+    </div>
+    <div id="fcSummary"></div>
+    <div class="panel scroll grid"><table id="tFc"><thead></thead><tbody></tbody></table></div>
+    <p class="note">Type over a month to change it; it saves when you leave the box. A changed figure is marked in red; hover to see the suggestion.</p>
+  </section>
+
+  <section id="v-load" hidden>
+    <p class="note">Reads a PGSA report (.xls or .xlsx) in your browser, then calls <code>start_report()</code> and <code>load_report_rows()</code>. New products and groups are added; existing products keep their group and description, and only their standard cost is refreshed. Monthly units overwrite any months already loaded.</p>
+    <div class="drop panel pad"><input type="file" id="file" accept=".xls,.xlsx" aria-label="Choose report"></div>
+    <div id="preview"></div>
+    <h3>Reports loaded</h3>
+    <div class="panel"><table id="tReports"><thead><tr><th>Report month</th><th>Title</th><th class="n">Sales</th><th class="n">Margin</th><th>Loaded</th></tr></thead><tbody></tbody></table></div>
+  </section>
+</main>
+
+<dialog id="dlg"><form method="dialog" id="dForm">
+  <div class="dh"><h2 id="dTitle"></h2><button type="button" id="dX">Close</button></div>
+  <div class="db" id="dBody"></div>
+  <div id="dErr" class="msg" hidden></div>
+  <div class="df"><button type="button" id="dCancel">Cancel</button><button type="submit" class="pri" id="dOk">OK</button></div>
+</form></dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

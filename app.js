@@ -321,6 +321,7 @@ function renderForecast() {
   fcTotals();
 }
 // Sums the table: each product's year total, each group subtotal row, and the grand total row.
+const fmtPct = p => { const t = p.toFixed(1); return t === '0.0' || t === '-0.0' ? '-' : t + '%'; }; // anything that rounds to 0.0% shows as -
 function fcTotals() {
   // Sums each product row, each group subtotal row and the grand total row from the table's cells.
   // In the % view every figure is shown as a share of the whole business's sales value for that column (month, or the 12-month total), to 1 dp.
@@ -336,7 +337,7 @@ function fcTotals() {
     rowsT.push([tr, r]);
   }
   const den = k => S.fcDenom?.[k] || 0; // whole-business total for that column (see renderForecast)
-  const show = (t, k) => !t.has[k] ? '' : pct ? (den(k) ? (t.v[k] / den(k) * 100).toFixed(1) + '%' : '') : num(t.v[k]);
+  const show = (t, k) => !t.has[k] ? '' : pct ? (den(k) ? fmtPct(t.v[k] / den(k) * 100) : '') : num(t.v[k]);
   for (const [tr, r] of rowsT) {
     tr.children[15].textContent = show(r, 12);
     if (pct) for (let k = 0; k < 12; k++) { const td = tr.children[3 + k]; if (td.dataset.v != null) td.textContent = show(r, k); }

@@ -82,3 +82,4 @@ label.chk input{min-height:0}
 .grid .fcm{font-style:italic}
 #tCh tfoot td{position:sticky;bottom:0;background:light-dark(#e2ded7,#2f2a26);font-weight:700;border-top:2px solid var(--ink)}
 .grid th.sort{cursor:pointer;user-select:none;text-decoration:underline dotted}
+.grid td.code{max-width:12ch;overflow:hidden;text-overflow:ellipsis}

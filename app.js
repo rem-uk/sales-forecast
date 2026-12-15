@@ -93,6 +93,7 @@ async function loadProducts() {
   await loadProductBase();
   renderProducts();
 }
+const marginPct = p => p.current_price > 0 && p.std_cost != null ? (p.current_price - p.std_cost) / p.current_price * 100 : null;
 function renderProducts() {
   const g = $('#fGroup').value, st = $('#fStatus').value, s = $('#q').value.trim().toLowerCase();
   const gname = g ? S.groups.find(x => x.id == g)?.name : null;
@@ -103,7 +104,7 @@ function renderProducts() {
     <td><select data-code="${esc(p.code)}" data-f="group" aria-label="Group for ${esc(p.code)}">${gOpts(p.group_name)}</select></td>
     <td>${esc(p.code)}</td><td>${esc(p.description)}</td>
     <td class="n"><input data-code="${esc(p.code)}" data-f="cost" type="number" step="0.01" value="${p.std_cost == null ? '' : (+p.std_cost).toFixed(2)}" aria-label="Std cost for ${esc(p.code)}"></td>
-    <td class="n">${gbp(p.current_price, 2)}</td><td class="n">${num(p.units_last_12m)}</td>
+    <td class="n">${gbp(p.current_price, 0)}</td><td class="n" data-margin="${esc(p.code)}">${pct(marginPct(p))}</td>
     <td>${p.is_group_total ? '<span class="tag">group total</span>' : ''}</td></tr>`).join('');
   $('#pCount').textContent = `${list.length} of ${S.products.length} products shown.`;
 }
@@ -122,7 +123,8 @@ $('#tProducts').addEventListener('change', async e => {
     } else {
       const v = el.value === '' ? null : +el.value;
       await q(sb.from('product').update({ std_cost: v }).eq('code', code));
-      S.products.find(x => x.code === code).std_cost = v;
+      const p = S.products.find(x => x.code === code); p.std_cost = v;
+      el.closest('tr').querySelector('[data-margin]').textContent = pct(marginPct(p));
       status(`${code} standard cost saved.`, true);
     }
   } catch (err) { fail(err); }

@@ -37,7 +37,7 @@
   </section>
 
   <section id="v-products" hidden>
-    <p class="note">Table: <code>product</code> joined to <code>product_group</code>. 12-month units come from <code>sales_actual</code>, price from the price list in force today (<code>price_on</code>). Products in a group with <code>is_deleted</code> ticked keep their history but are never forecast.</p>
+    <p class="note">Table: <code>product</code> joined to <code>product_group</code>. Price comes from the price list in force today (<code>price_on</code>). Margin % = (price − std cost) ÷ price. Products in a group with <code>is_deleted</code> ticked keep their history but are never forecast.</p>
     <div class="bar">
       <input type="search" id="q" placeholder="Search code, description or group" aria-label="Search">
       <select id="fGroup" aria-label="Group"></select>
@@ -48,7 +48,7 @@
       </select>
     </div>
     <div class="panel scroll"><table id="tProducts">
-      <thead><tr><th>Group</th><th>Code</th><th>Description</th><th class="n">Std cost</th><th class="n">Price today</th><th class="n">Units 12m</th><th></th></tr></thead>
+      <thead><tr><th>Group</th><th>Code</th><th>Description</th><th class="n">Std cost</th><th class="n">Price today</th><th class="n">Margin %</th><th></th></tr></thead>
       <tbody></tbody>
     </table></div>
     <p class="note" id="pCount"></p>

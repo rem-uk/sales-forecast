@@ -294,7 +294,7 @@ function renderForecast() {
   const body = [...rows.values()].map(({ p, m }) => {
     const code = p?.code || Object.values(m)[0].product_code;
     return `<tr><td>${esc(p?.group_name)}</td><td>${esc(code)}</td><td>${esc(p?.description)}</td>` + cols.map(c => {
-      if (c.fy) return `<td class="n fy" data-fy="${c.fy}" data-code="${esc(code)}">${num(S.fcMonths.filter(x => fy(x) === c.fy).reduce((a, x) => a + (+m[x]?.units || 0), 0), 1)}</td>`;
+      if (c.fy) return `<td class="n fy" data-fy="${c.fy}" data-code="${esc(code)}">${num(S.fcMonths.filter(x => fy(x) === c.fy).reduce((a, x) => a + (+m[x]?.units || 0), 0))}</td>`;
       const l = m[c.m]; if (!l) return '<td></td>';
       const chg = Math.abs((+l.units) - (+l.suggested_units)) > 0.001;
       return `<td class="n"><input type="number" step="1" data-code="${esc(code)}" data-month="${l.month}" value="${+l.units}" class="${chg ? 'chg' : ''}" title="Suggested ${num(l.suggested_units, 2)}" aria-label="${esc(code)} ${mLabel(c.m)}"></td>`;
@@ -307,13 +307,13 @@ $('#fcGroup').addEventListener('change', renderForecast);
 $('#fq').addEventListener('input', renderForecast);
 $('#tFc').addEventListener('change', async e => {
   const el = e.target.closest('input[data-code]'); if (!el) return;
-  const id = +$('#fcSel').value, code = el.dataset.code, month = el.dataset.month, v = el.value === '' ? 0 : +el.value;
+  const id = +$('#fcSel').value, code = el.dataset.code, month = el.dataset.month, v = el.value === '' ? 0 : Math.round(+el.value); el.value = v;
   try {
     await q(sb.from('forecast_line').update({ units: v }).eq('forecast_id', id).eq('product_code', code).eq('month', month));
     const l = S.lines.find(x => x.product_code === code && x.month === month); l.units = v;
     el.classList.toggle('chg', Math.abs(v - (+l.suggested_units)) > 0.001); el.classList.remove('bad');
     const f = fy(month.slice(0, 7)), cell = el.closest('tr').querySelector(`td[data-fy="${f}"]`);
-    if (cell) cell.textContent = num(S.lines.filter(x => x.product_code === code && fy(x.month.slice(0, 7)) === f).reduce((a, x) => a + (+x.units || 0), 0), 1);
+    if (cell) cell.textContent = num(S.lines.filter(x => x.product_code === code && fy(x.month.slice(0, 7)) === f).reduce((a, x) => a + (+x.units || 0), 0));
     S.summary = await fetchAll(() => sb.from('v_forecast_summary').select('*').eq('forecast_id', id)); renderSummary();
   } catch (err) { el.classList.add('bad'); fail(err); }
 });

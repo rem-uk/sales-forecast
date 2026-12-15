@@ -80,7 +80,7 @@
   </section>
 
   <section id="v-forecasts" hidden>
-    <p class="note">Tables: <code>forecast</code> (named versions) and <code>forecast_line</code> (units per product per month). <code>create_forecast()</code> sets each line to: <i>units sold in the latest 12 months × that month's seasonality share</i>. That figure is kept in <code>suggested_units</code>; <code>units</code> starts the same and is the number you edit. Values come from <code>v_forecast_value</code>: units × price in force that month, margin = units × (price − std cost).</p>
+    <p class="note">Tables: <code>forecast</code> (named versions) and <code>forecast_line</code> (units per product per month). <code>create_forecast()</code> sets each line to: <i>units sold in the latest 12 months × that month's seasonality share</i>. That figure is kept to 2 decimals in <code>suggested_units</code>; <code>units</code> starts as it rounded to a whole number and is the number you edit. Values come from <code>v_forecast_value</code>: units × price in force that month, margin = units × (price − std cost).</p>
     <div class="bar">
       <select id="fcSel" aria-label="Forecast"></select>
       <button id="fcNew" class="pri">New forecast</button>

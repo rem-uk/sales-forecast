@@ -29,10 +29,10 @@
   <section id="v-login" hidden>
     <form id="loginForm" class="panel pad narrow">
       <h2>Sign in</h2>
-      <p class="note">Use your burwain Supabase login.</p>
-      <label>Email<input type="email" id="email" autocomplete="username" required></label>
-      <label>Password<input type="password" id="password" autocomplete="current-password" required></label>
-      <button class="pri" type="submit">Sign in</button>
+      <p class="note">Enter your email and we'll send you a sign-in link. Only emails listed in the <code>app_user</code> table can see the forecast.</p>
+      <label>Email<input type="email" id="email" autocomplete="email" required></label>
+      <button class="pri" type="submit" id="sendLink">Email me a sign-in link</button>
+      <p class="note" id="loginMsg"></p>
     </form>
   </section>
 

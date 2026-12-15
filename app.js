@@ -56,16 +56,25 @@ async function loadView(v) {
 $('#loginForm').addEventListener('submit', async e => {
   e.preventDefault();
   status('');
-  const { error } = await sb.auth.signInWithPassword({ email: $('#email').value, password: $('#password').value });
-  if (error) status(error.message);
+  $('#sendLink').disabled = true;
+  const { error } = await sb.auth.signInWithOtp({
+    email: $('#email').value.trim().toLowerCase(),
+    options: { emailRedirectTo: location.origin + location.pathname, shouldCreateUser: true }
+  });
+  $('#sendLink').disabled = false;
+  $('#loginMsg').textContent = error ? 'Could not send the link: ' + error.message : 'Check your inbox for a link from Supabase and open it in this browser.';
 });
 sb.auth.onAuthStateChange((_e, session) => {
   const was = !!S.user;
   S.user = session?.user || null;
   $('#who').innerHTML = S.user ? `${esc(S.user.email)} <button id="out">Sign out</button>` : '';
   if (S.user) $('#out').onclick = () => sb.auth.signOut();
-  if (was !== !!S.user) { S.loaded = {}; route(); }
+  if (was !== !!S.user) { S.loaded = {}; route(); if (S.user) checkAccess(); }
 });
+async function checkAccess() {
+  const { data, error } = await sb.rpc('is_app_user');
+  if (error || !data) status(`Signed in as ${S.user.email}, but this email is not in the app_user table, so no data will show. Ask an existing user to add it.`);
+}
 
 /* ---------- shared lookups ---------- */
 async function loadGroups() {

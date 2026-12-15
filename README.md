@@ -7,18 +7,20 @@ Table Editor or SQL Editor. The web page only reads and writes those tables and 
 Live site: https://rem-uk.github.io/sales-forecast/
 
 It is a static site (plain HTML and JavaScript, no build step) served by GitHub Pages.
-Users sign in with their burwain Supabase login. Row level security only lets signed-in users read or write.
+Users sign in with a link emailed by Supabase. Row level security only lets signed-in users whose email is in `app_user` read or write.
 
 ## Setup
 
 1. **Expose the schema to the API.** Supabase dashboard → Project Settings → Data API → *Exposed schemas*: add `rem_forecast`.
 2. **GitHub Pages.** Repository Settings → Pages → *Deploy from a branch*, branch `main`, folder `/ (root)`.
-3. **Users.** Anyone who should use the screens needs a user in Supabase → Authentication → Users.
+3. **Sign-in link.** Supabase → Authentication → URL Configuration: set *Site URL* to `https://rem-uk.github.io/sales-forecast/` (or add it under *Redirect URLs*).
+4. **Who has access.** Add each person's lower-case email to the `app_user` table. The first time they request a link, Supabase creates their login.
 
 ## Tables (`rem_forecast`)
 
 | Table | What it holds |
 |---|---|
+| `app_user` | Emails allowed to use the forecast (checked by `is_app_user()` in every row level security policy). |
 | `product_group` | Groups from the PGSA report. `is_deleted` = history only, never forecast. Deleted groups are named `z DELETION - …` so they sort last. |
 | `product` | Product master: code, description, group, standard cost. `is_group_total` marks a line standing for a whole group the report only gives as a total (spares). |
 | `sales_report` / `sales_report_line` | One row per report loaded, and the report's own 12-month units, sales and margin per product. |

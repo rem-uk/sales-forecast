@@ -276,7 +276,7 @@ const winMonths = k => Array.from({ length: 12 }, (_, i) => addMonths('2025-04',
 const groupRank = name => { const g = S.groups.find(x => x.name === name); return g?.is_deleted ? 2 : g?.single_line ? 1 : 0; };
 const byGroup = (ga, gb) => groupRank(ga) - groupRank(gb) || (ga || '').localeCompare(gb || '');
 function renderForecast() {
-  const months = winMonths(S.winStart), val = $('#fcMode').value === 'value';
+  const mode = $('#fcMode').value, months = winMonths(S.winStart), val = mode === 'value' || mode === 'vpct';
   const isFY = months[0].endsWith('-04'), totLbl = isFY ? fy(months[0]) : '12m total';
   $('#fyLbl').textContent = mLabel(months[0]) + ' – ' + mLabel(months[11]) + (isFY ? ' (' + fy(months[0]) + ')' : '');
   const g = $('#fcGroup').value, gname = g ? S.groups.find(x => x.id == g)?.name : null, s = $('#fq').value.trim().toLowerCase();
@@ -307,7 +307,7 @@ function renderForecast() {
       if (m in a) { const v = fig(a[m]); return v == null ? '<td></td>' : `<td class="n act" data-v="${v}">${num(v)}</td>`; }
       const l = f[m]; if (!l) return '<td></td>';
       const chg = Math.abs((+l.units) - (+l.suggested_units)) > 0.001;
-      if (val) { const v = fig(+l.units || 0); return v == null ? '<td></td>' : `<td class="n fcv${chg ? ' chg' : ''}" data-v="${v}" title="Forecast ${num(l.units)} units">${num(v)}</td>`; }
+      if (mode !== 'units') { const v = fig(+l.units || 0); return v == null ? '<td></td>' : `<td class="n fcv${chg ? ' chg' : ''}" data-v="${v}" title="Forecast ${num(l.units)} units">${num(v)}</td>`; }
       return `<td class="n"><input type="number" step="1" data-code="${esc(code)}" data-month="${l.month}" value="${+l.units}" class="fc${chg ? ' chg' : ''}" title="Forecast. Suggested ${num(l.suggested_units, 2)}" aria-label="${esc(code)} ${mLabel(m)}"></td>`;
     }).join('');
     body.push(`<tr class="pr" data-g="${esc(grp)}"><td class="one">${esc(grp)}</td><td class="one code" title="${esc(code)}">${esc(code)}</td><td class="one desc" title="${esc(p?.description)}">${esc(p?.description)}</td>${cells}<td class="n fy" data-fy="1"></td></tr>`);
@@ -320,18 +320,25 @@ function renderForecast() {
 }
 // Sums the table: each product's year total, each group subtotal row, and the grand total row.
 function fcTotals() {
+  // Sums each product row, each group subtotal row and the grand total row from the table's cells.
+  // In the % views every figure is shown as a share of that column's grand total (month, or the 12-month total), to 1 dp.
+  const pct = $('#fcMode').value.endsWith('pct');
   const cellV = td => { const i = td.querySelector('input'); if (i) return i.value === '' ? null : +i.value; return td.dataset.v == null ? null : +td.dataset.v; };
   const blank = () => ({ v: Array(13).fill(0), has: Array(13).fill(false) });
-  const grand = blank(), groups = {};
+  const grand = blank(), groups = {}, rowsT = [];
   const add = (t, k, v) => { t.v[k] += v; t.has[k] = true; };
   for (const tr of $('#tFc tbody').querySelectorAll('tr.pr')) {
-    const g = groups[tr.dataset.g] ||= blank(), tds = tr.children;
-    let rowT = 0, rowHas = false;
-    for (let k = 0; k < 12; k++) { const v = cellV(tds[3 + k]); if (v == null) continue; rowT += v; rowHas = true; add(g, k, v); add(grand, k, v); }
-    tds[15].textContent = rowHas ? num(rowT) : '';
-    if (rowHas) { add(g, 12, rowT); add(grand, 12, rowT); }
+    const g = groups[tr.dataset.g] ||= blank(), r = blank();
+    for (let k = 0; k < 12; k++) { const v = cellV(tr.children[3 + k]); if (v == null) continue; add(r, k, v); add(r, 12, v); add(g, k, v); add(grand, k, v); }
+    if (r.has[12]) { add(g, 12, r.v[12]); add(grand, 12, r.v[12]); }
+    rowsT.push([tr, r]);
   }
-  const fill = (tr, t) => { for (let k = 0; k < 13; k++) tr.children[1 + k].textContent = t.has[k] ? num(t.v[k]) : ''; };
+  const show = (t, k) => !t.has[k] ? '' : pct ? (grand.v[k] ? (t.v[k] / grand.v[k] * 100).toFixed(1) + '%' : '') : num(t.v[k]);
+  for (const [tr, r] of rowsT) {
+    tr.children[15].textContent = show(r, 12);
+    if (pct) for (let k = 0; k < 12; k++) { const td = tr.children[3 + k]; if (td.dataset.v != null) td.textContent = show(r, k); }
+  }
+  const fill = (tr, t) => { for (let k = 0; k < 13; k++) tr.children[1 + k].textContent = show(t, k); };
   for (const tr of $('#tFc tbody').querySelectorAll('tr.sub')) fill(tr, groups[tr.dataset.g] || blank());
   const gt = $('#tFc tfoot tr'); if (gt) fill(gt, grand);
 }

@@ -57,7 +57,7 @@ textarea{width:100%;min-height:200px;padding:8px;border:1px solid var(--line);bo
 td input[type=number]{-moz-appearance:textfield;appearance:textfield}
 td input[type=number]::-webkit-inner-spin-button,td input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 /* forecast: full-width, compact year grid */
-body.wide .wrap{max-width:none}
+.wrap{max-width:none}
 .grid table{font-size:13px}
 .grid th,.grid td{padding:4px 6px}
 .grid td.one{white-space:nowrap}
@@ -73,3 +73,4 @@ body.wide .wrap{max-width:none}
 .grid tfoot td{position:sticky;bottom:0;background:light-dark(#e2ded7,#2f2a26);font-weight:700;border-top:2px solid var(--ink)}
 label.chk{display:flex;align-items:center;gap:6px;color:var(--ink);font-size:14px}
 label.chk input{min-height:0}
+#tFc.collapsed tr.pr{display:none}

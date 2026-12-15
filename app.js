@@ -30,12 +30,12 @@ async function fetchAll(build) {
 const S = { groups: [], products: [], lists: [], forecasts: [], season: [] };
 
 /* ---------- routing ---------- */
-const views = ['products', 'seasonality', 'prices', 'forecasts', 'load'];
+const views = ['forecasts', 'chart', 'products', 'prices', 'seasonality', 'load'];
 function route() {
   const signedIn = !!S.user;
   $('#nav').hidden = !signedIn;
   $('#v-login').hidden = signedIn;
-  const v = views.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'products';
+  const v = views.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'forecasts';
   for (const x of views) $('#v-' + x).hidden = !signedIn || x !== v;
   for (const a of document.querySelectorAll('#nav a')) a.classList.toggle('on', a.dataset.v === v);
   if (signedIn && !S.loaded?.[v]) loadView(v).catch(fail);
@@ -49,6 +49,7 @@ async function loadView(v) {
   if (v === 'seasonality') await loadSeason();
   if (v === 'prices') await loadPrices();
   if (v === 'forecasts') await loadForecasts();
+  if (v === 'chart') await loadChart();
   if (v === 'load') await loadReports();
 }
 
@@ -79,7 +80,8 @@ async function checkAccess() {
 /* ---------- shared lookups ---------- */
 async function loadGroups() {
   // product(count) counts each group's products; groups with none are left out of the lists
-  S.groups = (await q(sb.from('product_group').select('id,name,is_deleted,sort_order,product(count)').order('name'))).filter(g => (g.product?.[0]?.count ?? 1) > 0);
+  S.groups = (await q(sb.from('product_group').select('id,name,is_deleted,single_line,sort_order,product(count)').order('name'))).filter(g => (g.product?.[0]?.count ?? 1) > 0)
+    .sort((a, b) => (a.is_deleted ? 2 : a.single_line ? 1 : 0) - (b.is_deleted ? 2 : b.single_line ? 1 : 0) || a.name.localeCompare(b.name));
   const opts = '<option value="">All groups</option>' + S.groups.map(g => `<option value="${g.id}">${esc(g.name)}</option>`).join('');
   $('#fGroup').innerHTML = opts;
   $('#fcGroup').innerHTML = opts;
@@ -266,12 +268,17 @@ async function loadLines() {
   S.lines = lines;
   renderForecast();
 }
-// Financial year view. S.fyStart is the calendar year the FY begins in (April). Starts at FY25/26.
-S.fyStart = 2025;
-const fyMonths = y => Array.from({ length: 12 }, (_, i) => { const mo = (i + 3) % 12 + 1, yr = mo >= 4 ? y : y + 1; return `${yr}-${String(mo).padStart(2, '0')}`; });
+// 12-month window. S.winStart counts months from April 2025 (0 = Apr 2025 to Mar 2026); the arrows move it one month.
+S.winStart = 0;
+const addMonths = (ym, k) => { const t = +ym.slice(0, 4) * 12 + (+ym.slice(5, 7) - 1) + k; return `${Math.floor(t / 12)}-${String(t % 12 + 1).padStart(2, '0')}`; };
+const winMonths = k => Array.from({ length: 12 }, (_, i) => addMonths('2025-04', k + i));
+// Sort order of groups on the forecast and chart: normal groups, then single-line (ALL) groups, then deleted groups.
+const groupRank = name => { const g = S.groups.find(x => x.name === name); return g?.is_deleted ? 2 : g?.single_line ? 1 : 0; };
+const byGroup = (ga, gb) => groupRank(ga) - groupRank(gb) || (ga || '').localeCompare(gb || '');
 function renderForecast() {
-  const months = fyMonths(S.fyStart), val = $('#fcMode').value === 'value';
-  $('#fyLbl').textContent = fy(months[0]) + ' (Apr ' + S.fyStart + ' – Mar ' + (S.fyStart + 1) + ')';
+  const months = winMonths(S.winStart), val = $('#fcMode').value === 'value';
+  const isFY = months[0].endsWith('-04'), totLbl = isFY ? fy(months[0]) : '12m total';
+  $('#fyLbl').textContent = mLabel(months[0]) + ' – ' + mLabel(months[11]) + (isFY ? ' (' + fy(months[0]) + ')' : '');
   const g = $('#fcGroup').value, gname = g ? S.groups.find(x => x.id == g)?.name : null, s = $('#fq').value.trim().toLowerCase();
   const pmap = new Map(S.products.map(p => [p.code, p]));
   const inYear = new Set(months), rows = new Map();
@@ -285,8 +292,8 @@ function renderForecast() {
   };
   for (const a of S.actuals || []) { const m = a.month.slice(0, 7); if (inYear.has(m)) { const r = row(a.product_code); if (r) r.a[m] = +a.units || 0; } }
   for (const l of S.lines || []) { const m = l.month.slice(0, 7); if (inYear.has(m)) { const r = row(l.product_code); if (r) r.f[m] = l; } }
-  const sorted = [...rows.values()].sort((x, y) => (x.p?.group_name || '').localeCompare(y.p?.group_name || '') || x.code.localeCompare(y.code));
-  $('#tFc thead').innerHTML = '<tr><th>Group</th><th>Code</th><th>Description</th>' + months.map(m => `<th class="n">${mLabel(m)}</th>`).join('') + `<th class="n fy">${fy(months[0])}</th></tr>`;
+  const sorted = [...rows.values()].sort((x, y) => byGroup(x.p?.group_name, y.p?.group_name) || x.code.localeCompare(y.code));
+  $('#tFc thead').innerHTML = '<tr><th>Group</th><th>Code</th><th>Description</th>' + months.map(m => `<th class="n">${mLabel(m)}</th>`).join('') + `<th class="n fy">${totLbl}</th></tr>`;
   // Each month cell carries data-v (the figure shown, units or £) so subtotals and totals can be summed from the table.
   const body = [];
   sorted.forEach(({ p, code, a, f }, i) => {
@@ -325,8 +332,8 @@ function fcTotals() {
   for (const tr of $('#tFc tbody').querySelectorAll('tr.sub')) fill(tr, groups[tr.dataset.g] || blank());
   const gt = $('#tFc tfoot tr'); if (gt) fill(gt, grand);
 }
-$('#fyPrev').onclick = () => { S.fyStart--; renderForecast(); };
-$('#fyNext').onclick = () => { S.fyStart++; renderForecast(); };
+$('#fyPrev').onclick = () => { S.winStart--; renderForecast(); };
+$('#fyNext').onclick = () => { S.winStart++; renderForecast(); };
 $('#fcMode').addEventListener('change', renderForecast);
 $('#fcSub').addEventListener('change', () => $('#tFc').classList.toggle('collapsed', $('#fcSub').checked));
 $('#fcSel').addEventListener('change', () => loadLines().catch(fail));
@@ -350,6 +357,89 @@ $('#fcNew').onclick = () => dialog('New forecast', `
   const id = await q(sb.rpc('create_forecast', { p_name: $('#d1').value.trim(), p_start: $('#d2').value + '-01', p_end: $('#d3').value + '-01' }));
   await loadForecasts(id);
 });
+
+/* ---------- chart ---------- */
+// Categorical slots in fixed order (validated palette); a group keeps its colour while the page is open.
+const SLOTS = { light: ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#8a8a8a'],
+                dark: ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#9c9c9c'] };
+async function loadChart() {
+  if (!S.groups.length) await loadGroups();
+  if (!S.forecasts.length) S.forecasts = await q(sb.from('forecast').select('*').order('created_at', { ascending: false }));
+  $('#chFc').innerHTML = S.forecasts.map(f => `<option value="${f.id}">${esc(f.name)}</option>`).join('') || '<option value="">No forecasts yet</option>';
+  if ($('#fcSel').value) $('#chFc').value = $('#fcSel').value;
+  $('#chGroup').innerHTML = '<option value="">All groups (largest 7 + other)</option>' + S.groups.filter(g => !g.is_deleted).map(g => `<option value="${esc(g.name)}">${esc(g.name)}</option>`).join('');
+  await loadChartLines();
+}
+async function loadChartLines() {
+  const id = +$('#chFc').value;
+  const [lines] = await Promise.all([
+    id ? (id === +$('#fcSel').value && S.lines?.length ? S.lines : fetchAll(() => sb.from('forecast_line').select('product_code,month,suggested_units,units').eq('forecast_id', id).order('product_code').order('month'))) : [],
+    S.products.length ? null : loadProductBase(),
+    S.actuals ? null : fetchAll(() => sb.from('sales_actual').select('product_code,month,units').order('product_code').order('month')).then(a => { S.actuals = a; })
+  ]);
+  S.chLines = lines;
+  renderChart();
+}
+function renderChart() {
+  const pmap = new Map(S.products.map(p => [p.code, p]));
+  const val = {}, monthsSet = new Set(), fcMonths = new Set(), actMonths = new Set();
+  const add = (code, ym, units, isFc) => {
+    const p = pmap.get(code); if (!p || p.is_group_total || p.rolled_up || p.current_price == null) return;
+    const g = p.group_name; (val[g] ||= {}); val[g][ym] = (val[g][ym] || 0) + units * p.current_price;
+    monthsSet.add(ym); (isFc ? fcMonths : actMonths).add(ym);
+  };
+  for (const a of S.actuals || []) add(a.product_code, a.month.slice(0, 7), +a.units || 0, false);
+  for (const l of S.chLines || []) { const ym = l.month.slice(0, 7); if (!actMonths.has(ym)) add(l.product_code, ym, +l.units || 0, true); }
+  const months = [...monthsSet].sort();
+  const groups = Object.keys(val).sort(byGroup);
+  const tot = g => months.reduce((t, m) => t + (val[g][m] || 0), 0);
+  // Series: one chosen group, or the 7 largest groups by total value plus "Other"
+  const pick = $('#chGroup').value;
+  let series;
+  if (pick) series = [{ name: pick, groups: [pick] }];
+  else {
+    const big = [...groups].sort((a, b) => tot(b) - tot(a)).slice(0, 7);
+    series = big.sort(byGroup).map(g => ({ name: g, groups: [g] }));
+    const rest = groups.filter(g => !big.includes(g));
+    if (rest.length) series.push({ name: 'Other groups', groups: rest });
+  }
+  const dark = matchMedia('(prefers-color-scheme: dark)').matches, pal = SLOTS[dark ? 'dark' : 'light'];
+  S.chColour ||= {};
+  series.forEach((s, i) => { s.colour = s.name === 'Other groups' ? pal[7] : (S.chColour[s.name] ||= pal[Object.keys(S.chColour).length % 7]); });
+  const data = s => months.map(m => s.groups.reduce((t, g) => t + (val[g]?.[m] || 0), 0));
+  const isFc = m => !actMonths.has(m);
+  const muted = dark ? '#a39d94' : '#5f5a53', grid = dark ? '#3a3531' : '#e3dfd8';
+  const cfg = {
+    type: 'bar',
+    data: { labels: months.map(mLabel), datasets: series.map(s => ({
+      label: s.name, data: data(s), stack: 's', borderRadius: 2, borderSkipped: false,
+      backgroundColor: months.map(m => isFc(m) ? s.colour + '80' : s.colour),
+      borderColor: dark ? '#221f1c' : '#ffffff', borderWidth: { top: 2 } })) },
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false,
+      interaction: { mode: 'index', intersect: false },
+      scales: {
+        x: { stacked: true, grid: { display: false }, ticks: { color: muted } },
+        y: { stacked: true, grid: { color: grid }, border: { display: false }, ticks: { color: muted, callback: v => '£' + (v >= 1000 ? Math.round(v / 1000) + 'k' : v) } }
+      },
+      plugins: {
+        legend: { display: false },
+        tooltip: { itemSort: (a, b) => b.raw - a.raw, callbacks: {
+          title: it => it[0].label + (isFc(months[it[0].dataIndex]) ? ' (forecast)' : ' (actual)'),
+          label: c => ` ${c.dataset.label}: £${num(c.raw)}`,
+          footer: it => 'Total: £' + num(it.reduce((t, x) => t + x.raw, 0)) } }
+      }
+    }
+  };
+  if (window.Chart) { S.chart?.destroy(); S.chart = new Chart($('#chCanvas'), cfg); }
+  $('#chLegend').innerHTML = series.map(s => `<span><i style="background:${s.colour}"></i>${esc(s.name)}</span>`).join('') + '<span><i class="fcsw"></i>Forecast months (faded)</span>';
+  // Table view: every group, subtotal per month, grand total
+  $('#tCh thead').innerHTML = '<tr><th>Group</th>' + months.map(m => `<th class="n${isFc(m) ? ' fcm' : ''}">${mLabel(m)}</th>`).join('') + '</tr>';
+  $('#tCh tbody').innerHTML = groups.map(g => `<tr><td class="one">${esc(g)}</td>` + months.map(m => `<td class="n${isFc(m) ? ' fcm' : ''}">${val[g][m] ? num(val[g][m]) : ''}</td>`).join('') + '</tr>').join('');
+  $('#tCh tfoot').innerHTML = '<tr><td>Grand total</td>' + months.map(m => `<td class="n${isFc(m) ? ' fcm' : ''}">${num(groups.reduce((t, g) => t + (val[g][m] || 0), 0))}</td>`).join('') + '</tr>';
+}
+$('#chFc').addEventListener('change', () => loadChartLines().catch(fail));
+$('#chGroup').addEventListener('change', renderChart);
 
 /* ---------- load report ---------- */
 async function loadReports() {

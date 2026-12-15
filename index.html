@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>REM sales forecast</title>
+<title>REM Sales Forecast</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
@@ -11,15 +11,16 @@
 <body>
 <header><div class="wrap">
   <div class="top">
-    <div><h1>REM sales forecast</h1><div class="sub" id="sub">Supabase · burwain · rem_forecast</div></div>
+    <div><h1>REM Sales Forecast</h1></div>
     <div id="who" class="who"></div>
   </div>
   <nav id="nav" hidden>
+    <a href="#forecasts" data-v="forecasts">Forecast</a>
+    <a href="#chart" data-v="chart">Chart</a>
     <a href="#products" data-v="products">Products</a>
-    <a href="#seasonality" data-v="seasonality">Seasonality</a>
     <a href="#prices" data-v="prices">Price lists</a>
-    <a href="#forecasts" data-v="forecasts">Forecasts</a>
-    <a href="#load" data-v="load">Load report</a>
+    <a href="#seasonality" data-v="seasonality">Seasonality</a>
+    <a href="#load" data-v="load">Upload</a>
   </nav>
 </div></header>
 
@@ -34,6 +35,17 @@
       <button class="pri" type="submit" id="sendLink">Email me a sign-in link</button>
       <p class="note" id="loginMsg"></p>
     </form>
+  </section>
+
+  <section id="v-chart" hidden>
+    <p class="note">Monthly sales value of the selected forecast: actual units (<code>sales_actual</code>) and forecast units (<code>forecast_line</code>) × each product's selling price today (<code>v_product.current_price</code>). Products rolled into an ALL line are counted once, through that line. Faded bars are forecast months.</p>
+    <div class="bar">
+      <select id="chFc" aria-label="Forecast"></select>
+      <select id="chGroup" aria-label="Group"><option value="">All groups (largest 7 + other)</option></select>
+    </div>
+    <div class="panel pad"><div id="chLegend" class="legend"></div><div class="chartbox"><canvas id="chCanvas" role="img" aria-label="Monthly sales value chart"></canvas></div></div>
+    <h3>Monthly sales value by group (£)</h3>
+    <div class="panel scroll grid"><table id="tCh"><thead></thead><tbody></tbody><tfoot></tfoot></table></div>
   </section>
 
   <section id="v-products" hidden>
@@ -88,10 +100,10 @@
       <input type="search" id="fq" placeholder="Search" aria-label="Search forecast">
       <select id="fcMode" aria-label="Show"><option value="units">Units</option><option value="value">Value £ (today's price)</option></select>
       <label class="chk"><input type="checkbox" id="fcSub"> Totals only</label>
-      <span class="fynav"><button id="fyPrev" aria-label="Previous year">◀</button><b id="fyLbl"></b><button id="fyNext" aria-label="Next year">▶</button></span>
+      <span class="fynav"><button id="fyPrev" aria-label="Previous month">◀</button><b id="fyLbl"></b><button id="fyNext" aria-label="Next month">▶</button></span>
     </div>
     <div class="panel scroll grid"><table id="tFc"><thead></thead><tbody></tbody><tfoot></tfoot></table></div>
-    <p class="note">One financial year at a time (April to March); use ◀ ▶ to move between years. Plain figures are actual units from <code>sales_actual</code>; <i>italic boxes</i> are forecast units from <code>forecast_line</code>. Blank means no data for that month. <b>Value £</b> multiplies every month, actual and forecast, by the product's selling price today (<code>v_product.current_price</code>); switch back to Units to edit. Type over a forecast month to change it; it saves when you leave the box. A changed figure is marked in red; hover to see the suggestion.</p>
+    <p class="note">Twelve months at a time, starting April 2025; use ◀ ▶ to move the window one month. The last column totals the 12 months shown (labelled FY when the window is April to March). Plain figures are actual units from <code>sales_actual</code>; <i>italic boxes</i> are forecast units from <code>forecast_line</code>. Blank means no data for that month. <b>Value £</b> multiplies every month, actual and forecast, by the product's selling price today (<code>v_product.current_price</code>); switch back to Units to edit. Type over a forecast month to change it; it saves when you leave the box. A changed figure is marked in red; hover to see the suggestion.</p>
   </section>
 
   <section id="v-load" hidden>
@@ -111,6 +123,7 @@
 </form></dialog>
 
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 <script type="module" src="app.js"></script>
 </body>
 </html>

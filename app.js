@@ -292,8 +292,11 @@ function renderForecast() {
   };
   for (const a of S.actuals || []) { const m = a.month.slice(0, 7); if (inYear.has(m)) { const r = row(a.product_code); if (r) r.a[m] = +a.units || 0; } }
   for (const l of S.lines || []) { const m = l.month.slice(0, 7); if (inYear.has(m)) { const r = row(l.product_code); if (r) r.f[m] = l; } }
-  const sorted = [...rows.values()].sort((x, y) => byGroup(x.p?.group_name, y.p?.group_name) || x.code.localeCompare(y.code));
-  $('#tFc thead').innerHTML = '<tr><th>Group</th><th>Code</th><th>Description</th>' + months.map(m => `<th class="n">${mLabel(m)}</th>`).join('') + `<th class="n fy">${totLbl}</th></tr>`;
+  // Group order always comes first; within a group, sort by S.fcSort (code or description), dir 1 = A–Z, -1 = Z–A.
+  const key = r => S.fcSort.by === 'desc' ? (r.p?.description || '') : r.code;
+  const sorted = [...rows.values()].sort((x, y) => byGroup(x.p?.group_name, y.p?.group_name) || S.fcSort.dir * key(x).localeCompare(key(y), 'en-GB', { numeric: true }) || x.code.localeCompare(y.code));
+  const arrow = by => S.fcSort.by === by ? (S.fcSort.dir > 0 ? ' ▲' : ' ▼') : '';
+  $('#tFc thead').innerHTML = `<tr><th>Group</th><th class="sort" data-sort="code" title="Sort by code within each group">Code${arrow('code')}</th><th class="sort" data-sort="desc" title="Sort by description within each group">Description${arrow('desc')}</th>` + months.map(m => `<th class="n">${mLabel(m)}</th>`).join('') + `<th class="n fy">${totLbl}</th></tr>`;
   // Each month cell carries data-v (the figure shown, units or £) so subtotals and totals can be summed from the table.
   const body = [];
   sorted.forEach(({ p, code, a, f }, i) => {
@@ -307,7 +310,7 @@ function renderForecast() {
       if (val) { const v = fig(+l.units || 0); return v == null ? '<td></td>' : `<td class="n fcv${chg ? ' chg' : ''}" data-v="${v}" title="Forecast ${num(l.units)} units">${num(v)}</td>`; }
       return `<td class="n"><input type="number" step="1" data-code="${esc(code)}" data-month="${l.month}" value="${+l.units}" class="fc${chg ? ' chg' : ''}" title="Forecast. Suggested ${num(l.suggested_units, 2)}" aria-label="${esc(code)} ${mLabel(m)}"></td>`;
     }).join('');
-    body.push(`<tr class="pr" data-g="${esc(grp)}"><td class="one">${esc(grp)}</td><td class="one">${esc(code)}</td><td class="one desc" title="${esc(p?.description)}">${esc(p?.description)}</td>${cells}<td class="n fy" data-fy="1"></td></tr>`);
+    body.push(`<tr class="pr" data-g="${esc(grp)}"><td class="one">${esc(grp)}</td><td class="one code" title="${esc(code)}">${esc(code)}</td><td class="one desc" title="${esc(p?.description)}">${esc(p?.description)}</td>${cells}<td class="n fy" data-fy="1"></td></tr>`);
     const next = sorted[i + 1];
     if (!next || (next.p?.group_name || '') !== grp) body.push(`<tr class="sub" data-g="${esc(grp)}"><td class="one" colspan="3">${esc(grp)} total</td>${'<td class="n"></td>'.repeat(12)}<td class="n fy"></td></tr>`);
   });
@@ -332,6 +335,12 @@ function fcTotals() {
   for (const tr of $('#tFc tbody').querySelectorAll('tr.sub')) fill(tr, groups[tr.dataset.g] || blank());
   const gt = $('#tFc tfoot tr'); if (gt) fill(gt, grand);
 }
+S.fcSort = { by: 'code', dir: 1 };
+$('#tFc thead').addEventListener('click', e => {
+  const th = e.target.closest('th[data-sort]'); if (!th) return;
+  S.fcSort = th.dataset.sort === S.fcSort.by ? { by: S.fcSort.by, dir: -S.fcSort.dir } : { by: th.dataset.sort, dir: 1 };
+  renderForecast();
+});
 $('#fyPrev').onclick = () => { S.winStart--; renderForecast(); };
 $('#fyNext').onclick = () => { S.winStart++; renderForecast(); };
 $('#fcMode').addEventListener('change', renderForecast);

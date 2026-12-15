@@ -251,11 +251,6 @@ async function loadForecasts(selectId) {
   S.forecasts = await q(sb.from('forecast').select('*').order('created_at', { ascending: false }));
   $('#fcSel').innerHTML = S.forecasts.length ? S.forecasts.map(f => `<option value="${f.id}">${esc(f.name)}</option>`).join('') : '<option value="">No forecasts yet</option>';
   if (selectId) $('#fcSel').value = selectId;
-  if (!$('#fcGroup').dataset.init) {
-    const firstActive = S.groups.filter(g => !g.is_deleted).sort((a, b) => a.sort_order - b.sort_order)[0];
-    if (firstActive) $('#fcGroup').value = firstActive.id;
-    $('#fcGroup').dataset.init = 1;
-  }
   await loadLines();
 }
 async function loadLines() {

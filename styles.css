@@ -62,7 +62,7 @@ td input[type=number]::-webkit-inner-spin-button,td input[type=number]::-webkit-
 .grid th,.grid td{padding:4px 6px}
 .grid td.one{white-space:nowrap}
 .grid td.desc{max-width:34ch;overflow:hidden;text-overflow:ellipsis}
-.grid td input{width:4.2em;min-height:26px;padding:1px 4px}
+.grid td input{width:4.8em;min-height:26px;padding:1px 9px 1px 4px}
 .grid td input.fc{font-style:italic}
 .grid td.act{padding-right:11px}
 .fynav{display:flex;align-items:center;gap:8px;margin-left:auto}

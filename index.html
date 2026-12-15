@@ -98,12 +98,12 @@
       <button id="fcNew" class="pri">New forecast</button>
       <select id="fcGroup" aria-label="Group"></select>
       <input type="search" id="fq" placeholder="Search" aria-label="Search forecast">
-      <select id="fcMode" aria-label="Show"><option value="units">Units</option><option value="value">Value £ (today's price)</option><option value="upct">Units: % of month</option><option value="vpct">Value: % of month</option></select>
+      <select id="fcMode" aria-label="Show"><option value="units">Units</option><option value="value">Value £ (today's price)</option><option value="vpct">Value: % of month</option></select>
       <label class="chk"><input type="checkbox" id="fcSub"> Totals only</label>
       <span class="fynav"><button id="fyPrev" aria-label="Previous month">◀</button><b id="fyLbl"></b><button id="fyNext" aria-label="Next month">▶</button></span>
     </div>
     <div class="panel scroll grid"><table id="tFc"><thead></thead><tbody></tbody><tfoot></tfoot></table></div>
-    <p class="note">Twelve months at a time, starting April 2025; use ◀ ▶ to move the window one month. The last column totals the 12 months shown (labelled FY when the window is April to March). Plain figures are actual units from <code>sales_actual</code>; <i>italic boxes</i> are forecast units from <code>forecast_line</code>. Blank means no data for that month. <b>Value £</b> multiplies every month, actual and forecast, by the product's selling price today (<code>v_product.current_price</code>); switch back to Units to edit. The <b>% of month</b> views show each figure as a share of that month's grand total (units or value); the last column is the share of the 12-month total. All rounded to 1 dp. Type over a forecast month to change it; it saves when you leave the box. A changed figure is marked in red; hover to see the suggestion.</p>
+    <p class="note">Twelve months at a time, starting April 2025; use ◀ ▶ to move the window one month. The last column totals the 12 months shown (labelled FY when the window is April to March). Plain figures are actual units from <code>sales_actual</code>; <i>italic boxes</i> are forecast units from <code>forecast_line</code>. Blank means no data for that month. <b>Value £</b> multiplies every month, actual and forecast, by the product's selling price today (<code>v_product.current_price</code>); switch back to Units to edit. <b>Value: % of month</b> shows each product's sales value as a share of that month's total sales value; the last column is its share of the 12-month total. All rounded to 1 dp. Type over a forecast month to change it; it saves when you leave the box. A changed figure is marked in red; hover to see the suggestion.</p>
   </section>
 
   <section id="v-load" hidden>

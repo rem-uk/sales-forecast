@@ -87,7 +87,7 @@ async function loadGroups() {
 }
 async function loadProductBase() {
   if (!S.groups.length) await loadGroups();
-  S.products = await fetchAll(() => sb.from('v_product').select('code,description,group_name,is_deleted,std_cost,current_price,units_last_12m,is_group_total').order('group_name').order('code'));
+  S.products = await fetchAll(() => sb.from('v_product').select('code,description,group_name,is_deleted,std_cost,current_price,units_last_12m,is_group_total,is_combined,rolled_up').order('group_name').order('code'));
 }
 
 /* ---------- products ---------- */
@@ -107,7 +107,7 @@ function renderProducts() {
     <td>${esc(p.code)}</td><td>${esc(p.description)}</td>
     <td class="n"><input data-code="${esc(p.code)}" data-f="cost" type="number" step="0.01" value="${p.std_cost == null ? '' : (+p.std_cost).toFixed(2)}" aria-label="Std cost for ${esc(p.code)}"></td>
     <td class="n">${gbp(p.current_price, 0)}</td><td class="n" data-margin="${esc(p.code)}">${pct(marginPct(p))}</td>
-    <td>${p.is_group_total ? '<span class="tag">group total</span>' : ''}</td></tr>`).join('');
+    <td>${p.is_group_total ? '<span class="tag">group total</span>' : ''}${p.is_combined ? '<span class="tag">combined line</span>' : ''}${p.rolled_up ? '<span class="tag">in ALL line</span>' : ''}</td></tr>`).join('');
   $('#pCount').textContent = `${list.length} of ${S.products.length} products shown.`;
 }
 for (const id of ['#q']) $(id).addEventListener('input', renderProducts);
@@ -278,7 +278,7 @@ function renderForecast() {
   const inYear = new Set(months), rows = new Map();
   const row = code => {
     const p = pmap.get(code);
-    if (p?.is_group_total) return null;
+    if (p?.is_group_total || p?.rolled_up) return null; // rolled_up products are carried by their group's ALL line
     if (gname && p?.group_name !== gname) return null;
     if (s && !(code + ' ' + (p?.description || '')).toLowerCase().includes(s)) return null;
     if (!rows.has(code)) rows.set(code, { p, code, a: {}, f: {} });

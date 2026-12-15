@@ -37,7 +37,7 @@
   </section>
 
   <section id="v-products" hidden>
-    <p class="note">Table: <code>product</code> joined to <code>product_group</code>. 12-month units come from <code>sales_actual</code>, price from the price list in force today (<code>price_on</code>). Products in a group with <code>is_deleted</code> ticked keep their history but are never forecast.</p>
+    <p class="note">Table: <code>product</code> joined to <code>product_group</code>. Price comes from the price list in force today (<code>price_on</code>). Margin % = (price − std cost) ÷ price. Products in a group with <code>is_deleted</code> ticked keep their history but are never forecast.</p>
     <div class="bar">
       <input type="search" id="q" placeholder="Search code, description or group" aria-label="Search">
       <select id="fGroup" aria-label="Group"></select>
@@ -48,7 +48,7 @@
       </select>
     </div>
     <div class="panel scroll"><table id="tProducts">
-      <thead><tr><th>Group</th><th>Code</th><th>Description</th><th class="n">Std cost</th><th class="n">Price today</th><th class="n">Units 12m</th><th></th></tr></thead>
+      <thead><tr><th>Group</th><th>Code</th><th>Description</th><th class="n">Std cost</th><th class="n">Price today</th><th class="n">Margin %</th><th></th></tr></thead>
       <tbody></tbody>
     </table></div>
     <p class="note" id="pCount"></p>
@@ -80,16 +80,17 @@
   </section>
 
   <section id="v-forecasts" hidden>
-    <p class="note">Tables: <code>forecast</code> (named versions) and <code>forecast_line</code> (units per product per month). <code>create_forecast()</code> sets each line to: <i>units sold in the latest 12 months × that month's seasonality share</i>. That figure is kept in <code>suggested_units</code>; <code>units</code> starts the same and is the number you edit. Values come from <code>v_forecast_value</code>: units × price in force that month, margin = units × (price − std cost).</p>
+    <p class="note">Tables: <code>forecast</code> (named versions) and <code>forecast_line</code> (units per product per month). <code>create_forecast()</code> sets each line to: <i>units sold in the latest 12 months × that month's seasonality share</i>. That figure is kept to 2 decimals in <code>suggested_units</code>; <code>units</code> starts as it rounded to a whole number and is the number you edit. Values come from <code>v_forecast_value</code>: units × price in force that month, margin = units × (price − std cost).</p>
     <div class="bar">
       <select id="fcSel" aria-label="Forecast"></select>
       <button id="fcNew" class="pri">New forecast</button>
       <select id="fcGroup" aria-label="Group"></select>
       <input type="search" id="fq" placeholder="Search" aria-label="Search forecast">
+      <select id="fcMode" aria-label="Show"><option value="units">Units</option><option value="value">Value £ (today's price)</option></select>
+      <span class="fynav"><button id="fyPrev" aria-label="Previous year">◀</button><b id="fyLbl"></b><button id="fyNext" aria-label="Next year">▶</button></span>
     </div>
-    <div id="fcSummary"></div>
     <div class="panel scroll grid"><table id="tFc"><thead></thead><tbody></tbody></table></div>
-    <p class="note">Type over a month to change it; it saves when you leave the box. A changed figure is marked in red; hover to see the suggestion.</p>
+    <p class="note">One financial year at a time (April to March); use ◀ ▶ to move between years. Plain figures are actual units from <code>sales_actual</code>; <i>italic boxes</i> are forecast units from <code>forecast_line</code>. Blank means no data for that month. <b>Value £</b> multiplies every month, actual and forecast, by the product's selling price today (<code>v_product.current_price</code>); switch back to Units to edit. Type over a forecast month to change it; it saves when you leave the box. A changed figure is marked in red; hover to see the suggestion.</p>
   </section>
 
   <section id="v-load" hidden>

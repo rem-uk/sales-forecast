@@ -181,7 +181,8 @@ function renderPrices() {
   const s = $('#pq').value.trim().toLowerCase();
   const act = S.products.filter(p => !p.is_deleted);
   const list = act.filter(p => !s || (p.code + ' ' + p.description + ' ' + p.group_name).toLowerCase().includes(s));
-  $('#plInfo').textContent = L ? `${S.items.size} of ${act.length} active products priced. ${L.notes || ''}` : 'Create a price list to start.';
+  const priced = act.filter(p => S.items.has(p.code)).length, missing = act.length - priced;
+  $('#plInfo').textContent = L ? `${priced} active products priced${missing ? ` (${missing} without a price)` : ''}. ${L.notes || ''}` : 'Create a price list to start.';
   $('#tPrices tbody').innerHTML = L ? list.map(p => {
     const v = S.items.get(p.code); const m = v && p.std_cost != null ? (v - p.std_cost) / v * 100 : null;
     return `<tr><td>${esc(p.group_name)}</td><td>${esc(p.code)}</td><td>${esc(p.description)}</td>

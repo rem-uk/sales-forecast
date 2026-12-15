@@ -56,3 +56,16 @@ textarea{width:100%;min-height:200px;padding:8px;border:1px solid var(--line);bo
 .sumgrid span{color:var(--muted);font-size:13px}
 td input[type=number]{-moz-appearance:textfield;appearance:textfield}
 td input[type=number]::-webkit-inner-spin-button,td input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+/* forecast: full-width, compact year grid */
+body.wide .wrap{max-width:none}
+.grid table{font-size:13px}
+.grid th,.grid td{padding:4px 6px}
+.grid td.one{white-space:nowrap}
+.grid td.desc{max-width:34ch;overflow:hidden;text-overflow:ellipsis}
+.grid td input{width:4.2em;min-height:26px;padding:1px 4px}
+.grid td input.fc{font-style:italic}
+.grid td.act{padding-right:11px}
+.fynav{display:flex;align-items:center;gap:8px;margin-left:auto}
+.fynav b{min-width:12em;text-align:center}
+.grid td.fcv{font-style:italic}
+.grid td.fcv.chg{color:var(--acc)}

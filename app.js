@@ -38,6 +38,7 @@ function route() {
   const v = views.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'products';
   for (const x of views) $('#v-' + x).hidden = !signedIn || x !== v;
   for (const a of document.querySelectorAll('#nav a')) a.classList.toggle('on', a.dataset.v === v);
+  document.body.classList.toggle('wide', signedIn && v === 'forecasts');
   if (signedIn && !S.loaded?.[v]) loadView(v).catch(fail);
 }
 addEventListener('hashchange', route);
@@ -257,51 +258,54 @@ async function loadForecasts(selectId) {
 }
 async function loadLines() {
   const id = +$('#fcSel').value;
-  S.lines = []; S.fcMonths = [];
-  if (id) {
-    $('#fcSummary').innerHTML = '<p class="note">Loading…</p>';
-    const [lines, prods, summary] = await Promise.all([
-      fetchAll(() => sb.from('forecast_line').select('product_code,month,suggested_units,units').eq('forecast_id', id).order('product_code').order('month')),
-      S.products.length ? S.products : loadProductBase().then(() => S.products),
-      fetchAll(() => sb.from('v_forecast_summary').select('*').eq('forecast_id', id))
-    ]);
-    S.lines = lines; S.summary = summary;
-    S.fcMonths = [...new Set(lines.map(l => l.month.slice(0, 7)))].sort();
-  }
+  const [lines] = await Promise.all([
+    id ? fetchAll(() => sb.from('forecast_line').select('product_code,month,suggested_units,units').eq('forecast_id', id).order('product_code').order('month')) : [],
+    S.products.length ? null : loadProductBase(),
+    S.actuals ? null : fetchAll(() => sb.from('sales_actual').select('product_code,month,units').order('product_code').order('month')).then(a => { S.actuals = a; })
+  ]);
+  S.lines = lines;
   renderForecast();
 }
-function renderSummary() {
-  const by = {};
-  for (const r of S.summary || []) { const b = by[r.fin_year] ||= { u: 0, s: 0, m: 0, np: 0 }; b.u += +r.units || 0; b.s += +r.sales_value || 0; b.m += +r.margin_value || 0; b.np += +r.lines_without_price || 0; }
-  $('#fcSummary').innerHTML = Object.keys(by).length ? '<div class="sumgrid">' + Object.entries(by).sort().map(([k, b]) =>
-    `<div><span>${esc(k)}${k === 'FY26/27' ? ' (Oct–Mar only)' : ''}</span><b>${num(b.u)} units</b><span>${gbp(b.s)} sales · ${gbp(b.m)} margin${b.np ? ` · ${num(b.np)} lines have no price` : ''}</span></div>`).join('') + '</div>' : '';
-}
+// Financial year view. S.fyStart is the calendar year the FY begins in (April). Starts at FY25/26.
+S.fyStart = 2025;
+const fyMonths = y => Array.from({ length: 12 }, (_, i) => { const mo = (i + 3) % 12 + 1, yr = mo >= 4 ? y : y + 1; return `${yr}-${String(mo).padStart(2, '0')}`; });
 function renderForecast() {
-  renderSummary();
+  const months = fyMonths(S.fyStart), val = $('#fcMode').value === 'value';
+  $('#fyLbl').textContent = fy(months[0]) + ' (Apr ' + S.fyStart + ' – Mar ' + (S.fyStart + 1) + ')';
   const g = $('#fcGroup').value, gname = g ? S.groups.find(x => x.id == g)?.name : null, s = $('#fq').value.trim().toLowerCase();
   const pmap = new Map(S.products.map(p => [p.code, p]));
-  const rows = new Map();
-  for (const l of S.lines) {
-    const p = pmap.get(l.product_code);
-    if (gname && p?.group_name !== gname) continue;
-    if (s && !(l.product_code + ' ' + (p?.description || '')).toLowerCase().includes(s)) continue;
-    if (!rows.has(l.product_code)) rows.set(l.product_code, { p, m: {} });
-    rows.get(l.product_code).m[l.month.slice(0, 7)] = l;
-  }
-  const cols = []; // months with an FY total after each March and at the end
-  S.fcMonths.forEach((m, i) => { cols.push({ m }); const nx = S.fcMonths[i + 1]; if (!nx || fy(nx) !== fy(m)) cols.push({ fy: fy(m) }); });
-  $('#tFc thead').innerHTML = '<tr><th>Group</th><th>Code</th><th>Description</th>' + cols.map(c => c.m ? `<th class="n">${mLabel(c.m)}</th>` : `<th class="n fy">${c.fy}</th>`).join('') + '</tr>';
-  const body = [...rows.values()].map(({ p, m }) => {
-    const code = p?.code || Object.values(m)[0].product_code;
-    return `<tr><td>${esc(p?.group_name)}</td><td>${esc(code)}</td><td>${esc(p?.description)}</td>` + cols.map(c => {
-      if (c.fy) return `<td class="n fy" data-fy="${c.fy}" data-code="${esc(code)}">${num(S.fcMonths.filter(x => fy(x) === c.fy).reduce((a, x) => a + (+m[x]?.units || 0), 0))}</td>`;
-      const l = m[c.m]; if (!l) return '<td></td>';
+  const inYear = new Set(months), rows = new Map();
+  const row = code => {
+    const p = pmap.get(code);
+    if (p?.is_group_total) return null;
+    if (gname && p?.group_name !== gname) return null;
+    if (s && !(code + ' ' + (p?.description || '')).toLowerCase().includes(s)) return null;
+    if (!rows.has(code)) rows.set(code, { p, code, a: {}, f: {} });
+    return rows.get(code);
+  };
+  for (const a of S.actuals || []) { const m = a.month.slice(0, 7); if (inYear.has(m)) { const r = row(a.product_code); if (r) r.a[m] = +a.units || 0; } }
+  for (const l of S.lines || []) { const m = l.month.slice(0, 7); if (inYear.has(m)) { const r = row(l.product_code); if (r) r.f[m] = l; } }
+  const sorted = [...rows.values()].sort((x, y) => (x.p?.group_name || '').localeCompare(y.p?.group_name || '') || x.code.localeCompare(y.code));
+  $('#tFc thead').innerHTML = '<tr><th>Group</th><th>Code</th><th>Description</th>' + months.map(m => `<th class="n">${mLabel(m)}</th>`).join('') + `<th class="n fy">${fy(months[0])}</th></tr>`;
+  const body = sorted.map(({ p, code, a, f }) => {
+    let tot = 0;
+    const price = p?.current_price == null ? null : +p.current_price;
+    const show = u => val ? (price == null ? '' : gbp(u * price)) : num(u);
+    const cells = months.map(m => {
+      if (m in a) { tot += a[m]; return `<td class="n act">${show(a[m])}</td>`; }
+      const l = f[m]; if (!l) return '<td></td>';
+      tot += +l.units || 0;
       const chg = Math.abs((+l.units) - (+l.suggested_units)) > 0.001;
-      return `<td class="n"><input type="number" step="1" data-code="${esc(code)}" data-month="${l.month}" value="${+l.units}" class="${chg ? 'chg' : ''}" title="Suggested ${num(l.suggested_units, 2)}" aria-label="${esc(code)} ${mLabel(c.m)}"></td>`;
-    }).join('') + '</tr>';
+      if (val) return `<td class="n fcv${chg ? ' chg' : ''}" title="Forecast ${num(l.units)} units">${show(+l.units || 0)}</td>`;
+      return `<td class="n"><input type="number" step="1" data-code="${esc(code)}" data-month="${l.month}" value="${+l.units}" class="fc${chg ? ' chg' : ''}" title="Forecast. Suggested ${num(l.suggested_units, 2)}" aria-label="${esc(code)} ${mLabel(m)}"></td>`;
+    }).join('');
+    return `<tr><td class="one">${esc(p?.group_name)}</td><td class="one">${esc(code)}</td><td class="one desc" title="${esc(p?.description)}">${esc(p?.description)}</td>${cells}<td class="n fy" data-fy="1">${show(tot)}</td></tr>`;
   });
-  $('#tFc tbody').innerHTML = body.join('') || `<tr><td colspan="3" class="note">${S.forecasts.length ? 'No lines match.' : 'Create a forecast to start.'}</td></tr>`;
+  $('#tFc tbody').innerHTML = body.join('') || `<tr><td colspan="16" class="note">${S.forecasts.length ? 'Nothing in this year for this selection.' : 'Create a forecast to start.'}</td></tr>`;
 }
+$('#fyPrev').onclick = () => { S.fyStart--; renderForecast(); };
+$('#fyNext').onclick = () => { S.fyStart++; renderForecast(); };
+$('#fcMode').addEventListener('change', renderForecast);
 $('#fcSel').addEventListener('change', () => loadLines().catch(fail));
 $('#fcGroup').addEventListener('change', renderForecast);
 $('#fq').addEventListener('input', renderForecast);
@@ -312,9 +316,8 @@ $('#tFc').addEventListener('change', async e => {
     await q(sb.from('forecast_line').update({ units: v }).eq('forecast_id', id).eq('product_code', code).eq('month', month));
     const l = S.lines.find(x => x.product_code === code && x.month === month); l.units = v;
     el.classList.toggle('chg', Math.abs(v - (+l.suggested_units)) > 0.001); el.classList.remove('bad');
-    const f = fy(month.slice(0, 7)), cell = el.closest('tr').querySelector(`td[data-fy="${f}"]`);
-    if (cell) cell.textContent = num(S.lines.filter(x => x.product_code === code && fy(x.month.slice(0, 7)) === f).reduce((a, x) => a + (+x.units || 0), 0));
-    S.summary = await fetchAll(() => sb.from('v_forecast_summary').select('*').eq('forecast_id', id)); renderSummary();
+    const tr = el.closest('tr'), cell = tr.querySelector('td[data-fy]');
+    if (cell) cell.textContent = num([...tr.querySelectorAll('td.act, td input')].reduce((t, x) => t + (x.tagName === 'INPUT' ? +x.value || 0 : +x.textContent.replace(/,/g, '') || 0), 0));
   } catch (err) { el.classList.add('bad'); fail(err); }
 });
 $('#fcNew').onclick = () => dialog('New forecast', `

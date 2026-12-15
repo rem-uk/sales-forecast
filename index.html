@@ -87,9 +87,10 @@
       <select id="fcGroup" aria-label="Group"></select>
       <input type="search" id="fq" placeholder="Search" aria-label="Search forecast">
       <select id="fcMode" aria-label="Show"><option value="units">Units</option><option value="value">Value £ (today's price)</option></select>
+      <label class="chk"><input type="checkbox" id="fcSub"> Group subtotals</label>
       <span class="fynav"><button id="fyPrev" aria-label="Previous year">◀</button><b id="fyLbl"></b><button id="fyNext" aria-label="Next year">▶</button></span>
     </div>
-    <div class="panel scroll grid"><table id="tFc"><thead></thead><tbody></tbody></table></div>
+    <div class="panel scroll grid"><table id="tFc"><thead></thead><tbody></tbody><tfoot></tfoot></table></div>
     <p class="note">One financial year at a time (April to March); use ◀ ▶ to move between years. Plain figures are actual units from <code>sales_actual</code>; <i>italic boxes</i> are forecast units from <code>forecast_line</code>. Blank means no data for that month. <b>Value £</b> multiplies every month, actual and forecast, by the product's selling price today (<code>v_product.current_price</code>); switch back to Units to edit. Type over a forecast month to change it; it saves when you leave the box. A changed figure is marked in red; hover to see the suggestion.</p>
   </section>
 

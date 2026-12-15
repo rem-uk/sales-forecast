@@ -79,14 +79,15 @@ async function checkAccess() {
 
 /* ---------- shared lookups ---------- */
 async function loadGroups() {
-  S.groups = await q(sb.from('product_group').select('id,name,is_deleted,sort_order').order('name'));
+  // product(count) counts each group's products; groups with none are left out of the lists
+  S.groups = (await q(sb.from('product_group').select('id,name,is_deleted,sort_order,product(count)').order('name'))).filter(g => (g.product?.[0]?.count ?? 1) > 0);
   const opts = '<option value="">All groups</option>' + S.groups.map(g => `<option value="${g.id}">${esc(g.name)}</option>`).join('');
   $('#fGroup').innerHTML = opts;
   $('#fcGroup').innerHTML = opts;
 }
 async function loadProductBase() {
   if (!S.groups.length) await loadGroups();
-  S.products = await fetchAll(() => sb.from('v_product').select('code,description,group_name,is_deleted,std_cost,current_price,units_last_12m,is_group_total').order('group_name').order('code'));
+  S.products = await fetchAll(() => sb.from('v_product').select('code,description,group_name,is_deleted,std_cost,current_price,units_last_12m,is_group_total,is_combined,rolled_up').order('group_name').order('code'));
 }
 
 /* ---------- products ---------- */
@@ -106,7 +107,7 @@ function renderProducts() {
     <td>${esc(p.code)}</td><td>${esc(p.description)}</td>
     <td class="n"><input data-code="${esc(p.code)}" data-f="cost" type="number" step="0.01" value="${p.std_cost == null ? '' : (+p.std_cost).toFixed(2)}" aria-label="Std cost for ${esc(p.code)}"></td>
     <td class="n">${gbp(p.current_price, 0)}</td><td class="n" data-margin="${esc(p.code)}">${pct(marginPct(p))}</td>
-    <td>${p.is_group_total ? '<span class="tag">group total</span>' : ''}</td></tr>`).join('');
+    <td>${p.is_group_total ? '<span class="tag">group total</span>' : ''}${p.is_combined ? '<span class="tag">combined line</span>' : ''}${p.rolled_up ? '<span class="tag">in ALL line</span>' : ''}</td></tr>`).join('');
   $('#pCount').textContent = `${list.length} of ${S.products.length} products shown.`;
 }
 for (const id of ['#q']) $(id).addEventListener('input', renderProducts);
@@ -277,7 +278,7 @@ function renderForecast() {
   const inYear = new Set(months), rows = new Map();
   const row = code => {
     const p = pmap.get(code);
-    if (p?.is_group_total) return null;
+    if (p?.is_group_total || p?.rolled_up) return null; // rolled_up products are carried by their group's ALL line
     if (gname && p?.group_name !== gname) return null;
     if (s && !(code + ' ' + (p?.description || '')).toLowerCase().includes(s)) return null;
     if (!rows.has(code)) rows.set(code, { p, code, a: {}, f: {} });
@@ -287,25 +288,48 @@ function renderForecast() {
   for (const l of S.lines || []) { const m = l.month.slice(0, 7); if (inYear.has(m)) { const r = row(l.product_code); if (r) r.f[m] = l; } }
   const sorted = [...rows.values()].sort((x, y) => (x.p?.group_name || '').localeCompare(y.p?.group_name || '') || x.code.localeCompare(y.code));
   $('#tFc thead').innerHTML = '<tr><th>Group</th><th>Code</th><th>Description</th>' + months.map(m => `<th class="n">${mLabel(m)}</th>`).join('') + `<th class="n fy">${fy(months[0])}</th></tr>`;
-  const body = sorted.map(({ p, code, a, f }) => {
-    let tot = 0;
+  // Each month cell carries data-v (the figure shown, units or £) so subtotals and totals can be summed from the table.
+  const body = [], subs = $('#fcSub').checked;
+  sorted.forEach(({ p, code, a, f }, i) => {
+    const grp = p?.group_name || '';
     const price = p?.current_price == null ? null : +p.current_price;
-    const show = u => val ? (price == null ? '' : gbp(u * price)) : num(u);
+    const fig = u => val ? (price == null ? null : u * price) : u;
     const cells = months.map(m => {
-      if (m in a) { tot += a[m]; return `<td class="n act">${show(a[m])}</td>`; }
+      if (m in a) { const v = fig(a[m]); return v == null ? '<td></td>' : `<td class="n act" data-v="${v}">${num(v)}</td>`; }
       const l = f[m]; if (!l) return '<td></td>';
-      tot += +l.units || 0;
       const chg = Math.abs((+l.units) - (+l.suggested_units)) > 0.001;
-      if (val) return `<td class="n fcv${chg ? ' chg' : ''}" title="Forecast ${num(l.units)} units">${show(+l.units || 0)}</td>`;
+      if (val) { const v = fig(+l.units || 0); return v == null ? '<td></td>' : `<td class="n fcv${chg ? ' chg' : ''}" data-v="${v}" title="Forecast ${num(l.units)} units">${num(v)}</td>`; }
       return `<td class="n"><input type="number" step="1" data-code="${esc(code)}" data-month="${l.month}" value="${+l.units}" class="fc${chg ? ' chg' : ''}" title="Forecast. Suggested ${num(l.suggested_units, 2)}" aria-label="${esc(code)} ${mLabel(m)}"></td>`;
     }).join('');
-    return `<tr><td class="one">${esc(p?.group_name)}</td><td class="one">${esc(code)}</td><td class="one desc" title="${esc(p?.description)}">${esc(p?.description)}</td>${cells}<td class="n fy" data-fy="1">${show(tot)}</td></tr>`;
+    body.push(`<tr class="pr" data-g="${esc(grp)}"><td class="one">${esc(grp)}</td><td class="one">${esc(code)}</td><td class="one desc" title="${esc(p?.description)}">${esc(p?.description)}</td>${cells}<td class="n fy" data-fy="1"></td></tr>`);
+    const next = sorted[i + 1];
+    if (subs && (next?.p?.group_name || '') !== grp || !next) body.push(`<tr class="sub" data-g="${esc(grp)}"><td class="one" colspan="3">${esc(grp)} total</td>${'<td class="n"></td>'.repeat(12)}<td class="n fy"></td></tr>`);
   });
   $('#tFc tbody').innerHTML = body.join('') || `<tr><td colspan="16" class="note">${S.forecasts.length ? 'Nothing in this year for this selection.' : 'Create a forecast to start.'}</td></tr>`;
+  $('#tFc tfoot').innerHTML = sorted.length ? `<tr class="gt"><td colspan="3">Grand total</td>${'<td class="n"></td>'.repeat(12)}<td class="n fy"></td></tr>` : '';
+  fcTotals();
+}
+// Sums the table: each product's year total, each group subtotal row, and the grand total row.
+function fcTotals() {
+  const cellV = td => { const i = td.querySelector('input'); if (i) return i.value === '' ? null : +i.value; return td.dataset.v == null ? null : +td.dataset.v; };
+  const blank = () => ({ v: Array(13).fill(0), has: Array(13).fill(false) });
+  const grand = blank(), groups = {};
+  const add = (t, k, v) => { t.v[k] += v; t.has[k] = true; };
+  for (const tr of $('#tFc tbody').querySelectorAll('tr.pr')) {
+    const g = groups[tr.dataset.g] ||= blank(), tds = tr.children;
+    let rowT = 0, rowHas = false;
+    for (let k = 0; k < 12; k++) { const v = cellV(tds[3 + k]); if (v == null) continue; rowT += v; rowHas = true; add(g, k, v); add(grand, k, v); }
+    tds[15].textContent = rowHas ? num(rowT) : '';
+    if (rowHas) { add(g, 12, rowT); add(grand, 12, rowT); }
+  }
+  const fill = (tr, t) => { for (let k = 0; k < 13; k++) tr.children[1 + k].textContent = t.has[k] ? num(t.v[k]) : ''; };
+  for (const tr of $('#tFc tbody').querySelectorAll('tr.sub')) fill(tr, groups[tr.dataset.g] || blank());
+  const gt = $('#tFc tfoot tr'); if (gt) fill(gt, grand);
 }
 $('#fyPrev').onclick = () => { S.fyStart--; renderForecast(); };
 $('#fyNext').onclick = () => { S.fyStart++; renderForecast(); };
 $('#fcMode').addEventListener('change', renderForecast);
+$('#fcSub').addEventListener('change', renderForecast);
 $('#fcSel').addEventListener('change', () => loadLines().catch(fail));
 $('#fcGroup').addEventListener('change', renderForecast);
 $('#fq').addEventListener('input', renderForecast);
@@ -316,8 +340,7 @@ $('#tFc').addEventListener('change', async e => {
     await q(sb.from('forecast_line').update({ units: v }).eq('forecast_id', id).eq('product_code', code).eq('month', month));
     const l = S.lines.find(x => x.product_code === code && x.month === month); l.units = v;
     el.classList.toggle('chg', Math.abs(v - (+l.suggested_units)) > 0.001); el.classList.remove('bad');
-    const tr = el.closest('tr'), cell = tr.querySelector('td[data-fy]');
-    if (cell) cell.textContent = num([...tr.querySelectorAll('td.act, td input')].reduce((t, x) => t + (x.tagName === 'INPUT' ? +x.value || 0 : +x.textContent.replace(/,/g, '') || 0), 0));
+    fcTotals();
   } catch (err) { el.classList.add('bad'); fail(err); }
 });
 $('#fcNew').onclick = () => dialog('New forecast', `

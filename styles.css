@@ -69,3 +69,7 @@ body.wide .wrap{max-width:none}
 .fynav b{min-width:12em;text-align:center}
 .grid td.fcv{font-style:italic}
 .grid td.fcv.chg{color:var(--acc)}
+.grid tr.sub td{background:var(--soft);font-weight:700;border-bottom:2px solid var(--line)}
+.grid tfoot td{position:sticky;bottom:0;background:light-dark(#e2ded7,#2f2a26);font-weight:700;border-top:2px solid var(--ink)}
+label.chk{display:flex;align-items:center;gap:6px;color:var(--ink);font-size:14px}
+label.chk input{min-height:0}

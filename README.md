@@ -21,7 +21,7 @@ Users sign in with a link emailed by Supabase. Row level security only lets sign
 | Table | What it holds |
 |---|---|
 | `app_user` | Emails allowed to use the forecast (checked by `is_app_user()` in every row level security policy). |
-| `product_group` | Groups from the PGSA report. `is_deleted` = history only, never forecast. Deleted groups are named `z DELETION - …` so they sort last. |
+| `product_group` | Groups from the PGSA report. `is_deleted` = history only, never forecast. Deleted groups are named `z DELETION - …` so they sort last; their products can never have forecast lines (triggers remove and block them). `single_line` = forecast the whole group as one `ALL <group>` product. `report_name` = the group's old name in the report, when renamed here. |
 | `product` | Product master: code, description, group, standard cost. `is_group_total` marks a line standing for a whole group the report only gives as a total (spares). |
 | `sales_report` / `sales_report_line` | One row per report loaded, and the report's own 12-month units, sales and margin per product. |
 | `sales_actual` | Units sold per product per month. A newer report overwrites months it shares with an older one. |
@@ -34,7 +34,8 @@ Users sign in with a link emailed by Supabase. Row level security only lets sign
 | Name | Rule |
 |---|---|
 | `refresh_seasonality()` | Each month's share = active products' units in that calendar month ÷ their total units, over the latest 12 months loaded. |
-| `create_forecast(name, start, end)` | For every product in a non-deleted group: units sold in the latest 12 months × that month's `seasonality.share_pct` ÷ 100. |
+| `refresh_combined_lines()` | For each `single_line` group, rebuilds its `ALL <group>` product (`product.is_combined`): monthly units, report totals and sales = sum of the group's products; std cost and each price list's price = units-weighted averages. Runs after every report load. |
+| `create_forecast(name, start, end)` | For every product in a non-deleted group (for `single_line` groups, only the ALL line): units sold in the latest 12 months × that month's `seasonality.share_pct` ÷ 100. |
 | `price_on(code, date)` | Price from the newest price list on or before the date that prices the product. |
 | `create_price_list_from_average(date, uplift %, round to)` | Price = sales ÷ units in the latest report, × (1 + uplift), rounded. |
 | `copy_price_list(from date, new date, uplift %, round to)` | Every price in a list × (1 + uplift), rounded. |

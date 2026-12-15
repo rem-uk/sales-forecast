@@ -4,6 +4,8 @@ Screens for the unit sales forecast held in the `rem_forecast` schema of the **b
 All data and all calculation rules live in Supabase, so everything the screens show can be checked in the
 Table Editor or SQL Editor. The web page only reads and writes those tables and calls the functions below.
 
+Live site: https://rem-uk.github.io/sales-forecast/
+
 It is a static site (plain HTML and JavaScript, no build step) served by GitHub Pages.
 Users sign in with their burwain Supabase login. Row level security only lets signed-in users read or write.
 

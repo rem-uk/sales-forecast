@@ -287,6 +287,13 @@ function renderForecast() {
   };
   for (const a of S.actuals || []) { const m = a.month.slice(0, 7); if (inYear.has(m)) { const r = row(a.product_code); if (r) r.a[m] = +a.units || 0; } }
   for (const l of S.lines || []) { const m = l.month.slice(0, 7); if (inYear.has(m)) { const r = row(l.product_code); if (r) r.f[m] = l; } }
+  // Denominator for the % view: total sales value of ALL products in each month (ignores the group and search filters),
+  // using the same rule as the cells: actual units if the month has actuals, otherwise forecast units; × today's price.
+  const tot = {}, hasAct = {};
+  const ok = code => { const p = pmap.get(code); return p && !p.is_group_total && !p.rolled_up && p.current_price != null ? p : null; };
+  for (const x of S.actuals || []) { const m = x.month.slice(0, 7), p = inYear.has(m) && ok(x.product_code); if (!p) continue; (hasAct[x.product_code] ||= {})[m] = 1; tot[m] = (tot[m] || 0) + (+x.units || 0) * p.current_price; }
+  for (const l of S.lines || []) { const m = l.month.slice(0, 7), p = inYear.has(m) && ok(l.product_code); if (!p || hasAct[l.product_code]?.[m]) continue; tot[m] = (tot[m] || 0) + (+l.units || 0) * p.current_price; }
+  S.fcDenom = months.map(m => tot[m] || 0); S.fcDenom.push(S.fcDenom.reduce((x, y) => x + y, 0));
   // Group order always comes first; within a group, sort by S.fcSort (code or description), dir 1 = A–Z, -1 = Z–A.
   const key = r => S.fcSort.by === 'desc' ? (r.p?.description || '') : r.code;
   const sorted = [...rows.values()].sort((x, y) => byGroup(x.p?.group_name, y.p?.group_name) || S.fcSort.dir * key(x).localeCompare(key(y), 'en-GB', { numeric: true }) || x.code.localeCompare(y.code));
@@ -316,7 +323,7 @@ function renderForecast() {
 // Sums the table: each product's year total, each group subtotal row, and the grand total row.
 function fcTotals() {
   // Sums each product row, each group subtotal row and the grand total row from the table's cells.
-  // In the % views every figure is shown as a share of that column's grand total (month, or the 12-month total), to 1 dp.
+  // In the % view every figure is shown as a share of the whole business's sales value for that column (month, or the 12-month total), to 1 dp.
   const pct = $('#fcMode').value.endsWith('pct');
   const cellV = td => { const i = td.querySelector('input'); if (i) return i.value === '' ? null : +i.value; return td.dataset.v == null ? null : +td.dataset.v; };
   const blank = () => ({ v: Array(13).fill(0), has: Array(13).fill(false) });
@@ -328,7 +335,8 @@ function fcTotals() {
     if (r.has[12]) { add(g, 12, r.v[12]); add(grand, 12, r.v[12]); }
     rowsT.push([tr, r]);
   }
-  const show = (t, k) => !t.has[k] ? '' : pct ? (grand.v[k] ? (t.v[k] / grand.v[k] * 100).toFixed(1) + '%' : '') : num(t.v[k]);
+  const den = k => S.fcDenom?.[k] || 0; // whole-business total for that column (see renderForecast)
+  const show = (t, k) => !t.has[k] ? '' : pct ? (den(k) ? (t.v[k] / den(k) * 100).toFixed(1) + '%' : '') : num(t.v[k]);
   for (const [tr, r] of rowsT) {
     tr.children[15].textContent = show(r, 12);
     if (pct) for (let k = 0; k < 12; k++) { const td = tr.children[3 + k]; if (td.dataset.v != null) td.textContent = show(r, k); }

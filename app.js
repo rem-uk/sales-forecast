@@ -38,7 +38,6 @@ function route() {
   const v = views.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'products';
   for (const x of views) $('#v-' + x).hidden = !signedIn || x !== v;
   for (const a of document.querySelectorAll('#nav a')) a.classList.toggle('on', a.dataset.v === v);
-  document.body.classList.toggle('wide', signedIn && v === 'forecasts');
   if (signedIn && !S.loaded?.[v]) loadView(v).catch(fail);
 }
 addEventListener('hashchange', route);
@@ -289,7 +288,7 @@ function renderForecast() {
   const sorted = [...rows.values()].sort((x, y) => (x.p?.group_name || '').localeCompare(y.p?.group_name || '') || x.code.localeCompare(y.code));
   $('#tFc thead').innerHTML = '<tr><th>Group</th><th>Code</th><th>Description</th>' + months.map(m => `<th class="n">${mLabel(m)}</th>`).join('') + `<th class="n fy">${fy(months[0])}</th></tr>`;
   // Each month cell carries data-v (the figure shown, units or £) so subtotals and totals can be summed from the table.
-  const body = [], subs = $('#fcSub').checked;
+  const body = [];
   sorted.forEach(({ p, code, a, f }, i) => {
     const grp = p?.group_name || '';
     const price = p?.current_price == null ? null : +p.current_price;
@@ -303,7 +302,7 @@ function renderForecast() {
     }).join('');
     body.push(`<tr class="pr" data-g="${esc(grp)}"><td class="one">${esc(grp)}</td><td class="one">${esc(code)}</td><td class="one desc" title="${esc(p?.description)}">${esc(p?.description)}</td>${cells}<td class="n fy" data-fy="1"></td></tr>`);
     const next = sorted[i + 1];
-    if (subs && (next?.p?.group_name || '') !== grp || !next) body.push(`<tr class="sub" data-g="${esc(grp)}"><td class="one" colspan="3">${esc(grp)} total</td>${'<td class="n"></td>'.repeat(12)}<td class="n fy"></td></tr>`);
+    if (!next || (next.p?.group_name || '') !== grp) body.push(`<tr class="sub" data-g="${esc(grp)}"><td class="one" colspan="3">${esc(grp)} total</td>${'<td class="n"></td>'.repeat(12)}<td class="n fy"></td></tr>`);
   });
   $('#tFc tbody').innerHTML = body.join('') || `<tr><td colspan="16" class="note">${S.forecasts.length ? 'Nothing in this year for this selection.' : 'Create a forecast to start.'}</td></tr>`;
   $('#tFc tfoot').innerHTML = sorted.length ? `<tr class="gt"><td colspan="3">Grand total</td>${'<td class="n"></td>'.repeat(12)}<td class="n fy"></td></tr>` : '';
@@ -329,7 +328,7 @@ function fcTotals() {
 $('#fyPrev').onclick = () => { S.fyStart--; renderForecast(); };
 $('#fyNext').onclick = () => { S.fyStart++; renderForecast(); };
 $('#fcMode').addEventListener('change', renderForecast);
-$('#fcSub').addEventListener('change', renderForecast);
+$('#fcSub').addEventListener('change', () => $('#tFc').classList.toggle('collapsed', $('#fcSub').checked));
 $('#fcSel').addEventListener('change', () => loadLines().catch(fail));
 $('#fcGroup').addEventListener('change', renderForecast);
 $('#fq').addEventListener('input', renderForecast);

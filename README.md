@@ -39,7 +39,7 @@ Users sign in with a link emailed by Supabase. Row level security only lets sign
 | `price_on(code, date)` | Price from the newest price list on or before the date that prices the product. |
 | `create_price_list_from_average(date, uplift %, round to)` | Price = sales ÷ units in the latest report, × (1 + uplift), rounded. |
 | `copy_price_list(from date, new date, uplift %, round to)` | Every price in a list × (1 + uplift), rounded. |
-| `start_report(...)`, `load_report_rows(...)` | Load a PGSA report. New products and groups are added; existing products keep their group and description, only standard cost is refreshed. |
+| `start_report(...)`, `load_report_rows(...)` | Load a PGSA report. Product codes not seen before go into the group **NEW** (listed first), to be moved to their proper group on the Products page; the report's own group name is kept on `sales_report_line.group_name`. No groups are created. Existing products keep their group and description, only standard cost is refreshed. |
 | `fin_year(date)` | Financial year, April to March, e.g. `FY26/27`. |
 | `v_product` | Each product with group, today's price and last 12 months' units. |
 | `v_forecast_value` | Each forecast line with price in force that month, sales value = units × price, margin = units × (price − std cost). |

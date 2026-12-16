@@ -78,10 +78,12 @@ async function checkAccess() {
 }
 
 /* ---------- shared lookups ---------- */
+// group order everywhere: NEW (codes waiting to be allocated) first, then normal groups, single-line groups, deleted groups
+const rankOf = g => g?.name === 'NEW' ? -1 : g?.is_deleted ? 2 : g?.single_line ? 1 : 0;
 async function loadGroups() {
   // product(count) counts each group's products; groups with none are left out of the lists
   S.groups = (await q(sb.from('product_group').select('id,name,is_deleted,single_line,sort_order,product(count)').order('name'))).filter(g => (g.product?.[0]?.count ?? 1) > 0)
-    .sort((a, b) => (a.is_deleted ? 2 : a.single_line ? 1 : 0) - (b.is_deleted ? 2 : b.single_line ? 1 : 0) || a.name.localeCompare(b.name));
+    .sort((a, b) => rankOf(a) - rankOf(b) || a.name.localeCompare(b.name));
   const opts = '<option value="">All groups</option>' + S.groups.map(g => `<option value="${g.id}">${esc(g.name)}</option>`).join('');
   $('#fGroup').innerHTML = opts;
   $('#fcGroup').innerHTML = opts;
@@ -120,7 +122,10 @@ $('#tProducts').addEventListener('change', async e => {
     if (el.dataset.f === 'group') {
       await q(sb.from('product').update({ group_id: +el.value }).eq('code', code));
       const p = S.products.find(x => x.code === code), g = S.groups.find(x => x.id == el.value);
+      const was = S.groups.find(x => x.name === p.group_name);
       p.group_name = g.name; p.is_deleted = g.is_deleted;
+      // moving into or out of a single-line group changes its ALL line
+      if (g.single_line || was?.single_line) await q(sb.rpc('refresh_combined_lines'));
       status(`${code} moved to ${g.name}.`, true);
       renderProducts();
     } else {
@@ -268,7 +273,7 @@ S.winStart = 0;
 const addMonths = (ym, k) => { const t = +ym.slice(0, 4) * 12 + (+ym.slice(5, 7) - 1) + k; return `${Math.floor(t / 12)}-${String(t % 12 + 1).padStart(2, '0')}`; };
 const winMonths = k => Array.from({ length: 12 }, (_, i) => addMonths('2025-04', k + i));
 // Sort order of groups on the forecast and chart: normal groups, then single-line (ALL) groups, then deleted groups.
-const groupRank = name => { const g = S.groups.find(x => x.name === name); return g?.is_deleted ? 2 : g?.single_line ? 1 : 0; };
+const groupRank = name => rankOf(S.groups.find(x => x.name === name));
 const byGroup = (ga, gb) => groupRank(ga) - groupRank(gb) || (ga || '').localeCompare(gb || '');
 function renderForecast() {
   const mode = $('#fcMode').value, months = winMonths(S.winStart), val = mode === 'value' || mode === 'vpct';

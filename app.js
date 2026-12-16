@@ -290,6 +290,10 @@ function renderForecast() {
     if (!rows.has(code)) rows.set(code, { p, code, a: {}, f: {} });
     return rows.get(code);
   };
+  // A month is an actual month for every product once any report covers it (up to the latest month with actuals);
+  // a product with no actual row in such a month counts as 0 sold, and its forecast for that month is ignored.
+  const lastAct = (S.actuals || []).reduce((mx, a) => a.month.slice(0, 7) > mx ? a.month.slice(0, 7) : mx, '');
+  const isAct = m => m <= lastAct;
   for (const a of S.actuals || []) { const m = a.month.slice(0, 7); if (inYear.has(m)) { const r = row(a.product_code); if (r) r.a[m] = +a.units || 0; } }
   for (const l of S.lines || []) { const m = l.month.slice(0, 7); if (inYear.has(m)) { const r = row(l.product_code); if (r) r.f[m] = l; } }
   // Denominator for the % view: total sales value of ALL products in each month (ignores the group and search filters),
@@ -297,7 +301,7 @@ function renderForecast() {
   const tot = {}, hasAct = {};
   const ok = code => { const p = pmap.get(code); return p && !p.is_group_total && !p.rolled_up && p.current_price != null ? p : null; };
   for (const x of S.actuals || []) { const m = x.month.slice(0, 7), p = inYear.has(m) && ok(x.product_code); if (!p) continue; (hasAct[x.product_code] ||= {})[m] = 1; tot[m] = (tot[m] || 0) + (+x.units || 0) * p.current_price; }
-  for (const l of S.lines || []) { const m = l.month.slice(0, 7), p = inYear.has(m) && ok(l.product_code); if (!p || hasAct[l.product_code]?.[m]) continue; tot[m] = (tot[m] || 0) + (+l.units || 0) * p.current_price; }
+  for (const l of S.lines || []) { const m = l.month.slice(0, 7), p = inYear.has(m) && ok(l.product_code); if (!p || isAct(m) || hasAct[l.product_code]?.[m]) continue; tot[m] = (tot[m] || 0) + (+l.units || 0) * p.current_price; }
   S.fcDenom = months.map(m => tot[m] || 0); S.fcDenom.push(S.fcDenom.reduce((x, y) => x + y, 0));
   // Group order always comes first; within a group, sort by S.fcSort (code or description), dir 1 = A–Z, -1 = Z–A.
   const key = r => S.fcSort.by === 'desc' ? (r.p?.description || '') : r.code;
@@ -311,7 +315,7 @@ function renderForecast() {
     const price = p?.current_price == null ? null : +p.current_price;
     const fig = u => val ? (price == null ? null : u * price) : u;
     const cells = months.map(m => {
-      if (m in a) { const v = fig(a[m]); return v == null ? '<td></td>' : `<td class="n act" data-v="${v}">${num(v)}</td>`; }
+      if (m in a || isAct(m)) { const v = fig(a[m] || 0); return v == null ? '<td></td>' : `<td class="n act" data-v="${v}">${num(v)}</td>`; }
       const l = f[m]; if (!l) return '<td></td>';
       const chg = Math.abs((+l.units) - (+l.suggested_units)) > 0.001;
       if (mode !== 'units') { const v = fig(+l.units || 0); return v == null ? '<td></td>' : `<td class="n fcv${chg ? ' chg' : ''}" data-v="${v}" title="Forecast ${num(l.units)} units">${num(v)}</td>`; }

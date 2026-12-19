@@ -110,7 +110,9 @@ const listSort = { tProducts: { by: 'group', dir: 1 }, tPrices: { by: 'group', d
 function sortProducts(list, tableId) {
   const st = listSort[tableId], cmp = (a, b) => (a || '').localeCompare(b || '', 'en-GB', { numeric: true });
   const key = { code: p => p.code, desc: p => p.description };
-  const out = [...list].sort((x, y) => st.dir * (st.by === 'group' ? (groupRank(x.group_name) - groupRank(y.group_name) || cmp(x.group_name, y.group_name) || cmp(x.code, y.code)) : cmp(key[st.by](x), key[st.by](y)) || cmp(x.code, y.code)));
+  const byMargin = (x, y) => { const a = marginPct(x), b = marginPct(y); // no margin always sorts last
+    return a == null || b == null ? (a == null) - (b == null) : st.dir * (a - b) || cmp(x.code, y.code); };
+  const out = [...list].sort((x, y) => st.by === 'margin' ? byMargin(x, y) : st.dir * (st.by === 'group' ? (groupRank(x.group_name) - groupRank(y.group_name) || cmp(x.group_name, y.group_name) || cmp(x.code, y.code)) : cmp(key[st.by](x), key[st.by](y)) || cmp(x.code, y.code)));
   for (const th of document.querySelectorAll(`#${tableId} th[data-lsort]`))
     th.querySelector('.arr').textContent = th.dataset.lsort === st.by ? (st.dir > 0 ? ' ▲' : ' ▼') : '';
   return out;
@@ -603,14 +605,13 @@ function renderChart() {
   $('#chLegend').innerHTML = series.map(s => `<span><i style="background:${s.colour}"></i>${esc(s.name)}</span>`).join('') + '<span><i class="fcsw"></i>Forecast months (faded)</span>';
   // Table view: every group, subtotal per month, grand total
   $('#tCh thead').innerHTML = '<tr><th>Group</th>' + months.map(m => `<th class="n${isFc(m) ? ' fcm' : ''}">${mLabel(m)}</th>`).join('') + '</tr>';
-  // Green heat map: each row is shaded against its own months, palest at its lowest month and darkest at its highest.
-  const heat = vals => { const xs = vals.filter(v => v > 0), lo = Math.min(...xs), hi = Math.max(...xs);
-    return v => v > 0 ? ` style="background:rgba(22,140,70,${(0.08 + (hi > lo ? (v - lo) / (hi - lo) : 1) * 0.5).toFixed(2)})"` : ''; };
-  const cell = (m, v, h) => `<td class="n${isFc(m) ? ' fcm' : ''}"${h(v)}>${v ? num(v) : ''}</td>`;
-  $('#tCh tbody').innerHTML = groups.map(g => { const vs = months.map(m => val[g][m] || 0), h = heat(vs);
-    return `<tr><td class="one">${esc(g)}</td>` + months.map((m, i) => cell(m, vs[i], h)).join('') + '</tr>'; }).join('');
-  const gt = months.map(m => groups.reduce((t, g) => t + (val[g][m] || 0), 0)), hg = heat(gt);
-  $('#tCh tfoot').innerHTML = '<tr><td>Grand total</td>' + months.map((m, i) => cell(m, gt[i], hg)).join('') + '</tr>';
+  // Green heat map across every group-month value in the table: palest at the lowest value, darkest at the highest.
+  // The grand total row is left unshaded (it would always be darkest).
+  const all = groups.flatMap(g => months.map(m => val[g][m] || 0)).filter(v => v > 0), lo = Math.min(...all), hi = Math.max(...all);
+  const shade = v => v > 0 ? ` style="background:rgba(22,140,70,${(0.06 + (hi > lo ? (v - lo) / (hi - lo) : 1) * 0.6).toFixed(2)})"` : '';
+  const cell = (m, v, h) => `<td class="n${isFc(m) ? ' fcm' : ''}"${h ? shade(v) : ''}>${v ? num(v) : ''}</td>`;
+  $('#tCh tbody').innerHTML = groups.map(g => `<tr><td class="one">${esc(g)}</td>` + months.map(m => cell(m, val[g][m] || 0, true)).join('') + '</tr>').join('');
+  $('#tCh tfoot').innerHTML = '<tr><td>Grand total</td>' + months.map(m => cell(m, groups.reduce((t, g) => t + (val[g][m] || 0), 0), false)).join('') + '</tr>';
 }
 $('#chFc').addEventListener('change', () => loadChartLines().catch(fail));
 $('#chGroup').addEventListener('change', renderChart);

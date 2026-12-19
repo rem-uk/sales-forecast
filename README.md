@@ -43,7 +43,8 @@ Users sign in with a link emailed by Supabase. Row level security only lets sign
 | `copy_price_list(from date, new date, uplift %, round to)` | Every price in a list × (1 + uplift), rounded. |
 | `start_report(...)`, `load_report_rows(...)` | Load a PGSA report. Product codes not seen before go into the group **NEW** (listed first), to be moved to their proper group on the Products page; the report's own group name is kept on `sales_report_line.group_name`. No groups are created. Existing products keep their group and description, only standard cost is refreshed. |
 | `fin_year(date)` | Financial year, April to March, e.g. `FY26/27`. |
-| `v_product` | Each product with group, today's price and last 12 months' units. |
+| `v_product` | Each product with group, today's price, last 12 months' units and `avg_sp`. |
+| `v_avg_sp` | Average selling price per product: 12-month sales £ ÷ units in the latest report (a combined line uses the total of its members). |
 | `v_forecast_value` | Each forecast line with price in force that month, sales value = units × price, margin = units × (price − std cost). |
 | `v_forecast_summary` | `v_forecast_value` totalled by forecast, financial year and group. |
 

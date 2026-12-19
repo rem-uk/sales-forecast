@@ -101,7 +101,7 @@ async function loadGroups() {
 }
 async function loadProductBase() {
   if (!S.groups.length) await loadGroups();
-  S.products = await fetchAll(() => sb.from('v_product').select('code,description,group_name,is_deleted,std_cost,current_price,units_last_12m,is_group_total,is_combined,rolled_up,combine_into').order('group_name').order('code'));
+  S.products = await fetchAll(() => sb.from('v_product').select('code,description,group_name,is_deleted,std_cost,current_price,avg_sp,units_last_12m,is_group_total,is_combined,rolled_up,combine_into').order('group_name').order('code'));
 }
 
 /* ---------- sorting product lists (Products and Price lists pages) ---------- */
@@ -189,10 +189,10 @@ function renderProducts() {
   const custom = p => p.is_combined && p.code !== 'ALL ' + p.group_name; // made with Combine, not a group's ALL line
   $('#tProducts tbody').innerHTML = sortProducts(list, 'tProducts').map(p => `<tr class="${p.is_deleted ? 'del' : ''}">
     <td class="c">${p.is_combined || p.is_group_total ? '' : `<input type="checkbox" data-sel="${esc(p.code)}"${S.sel.has(p.code) ? ' checked' : ''} aria-label="Select ${esc(p.code)}">`}</td>
-    <td>${esc(p.code)}</td><td><input class="desc" data-code="${esc(p.code)}" data-f="desc" maxlength="200" value="${esc(p.description || '')}" title="${esc(p.description || '')}" aria-label="Description for ${esc(p.code)}"></td>
+    <td class="code" title="${esc(p.code)}">${esc(p.code)}</td><td><input class="desc" data-code="${esc(p.code)}" data-f="desc" maxlength="200" value="${esc(p.description || '')}" title="${esc(p.description || '')}" aria-label="Description for ${esc(p.code)}"></td>
     <td><select data-code="${esc(p.code)}" data-f="group"${p.is_combined ? ' disabled title="A combined line stays in its group"' : ''} aria-label="Group for ${esc(p.code)}">${gOpts(p.group_name)}</select></td>
     <td class="n"><input data-code="${esc(p.code)}" data-f="cost" type="number" step="0.01" value="${p.std_cost == null ? '' : (+p.std_cost).toFixed(2)}" aria-label="Std cost for ${esc(p.code)}"></td>
-    <td class="n">${gbp(p.current_price, 0)}</td><td class="n" data-margin="${esc(p.code)}">${pct(marginPct(p))}</td>
+    <td class="n" title="12-month sales ÷ units in the latest report">${gbp(p.avg_sp, 0)}</td><td class="n">${gbp(p.current_price, 0)}</td><td class="n" data-margin="${esc(p.code)}">${pct(marginPct(p))}</td>
     <td>${p.is_group_total ? '<span class="tag">group total</span>' : ''}${p.is_combined ? '<span class="tag">combined line</span>' : ''}${custom(p) ? ` <button type="button" class="sm" data-split="${esc(p.code)}">Split</button>` : ''}${p.rolled_up ? `<span class="tag">in ${p.combine_into ? esc(p.combine_into) : 'ALL line'}</span>` : ''}</td></tr>`).join('');
   $('#pCount').textContent = `${list.length} of ${S.products.length} products shown.`;
   $('#pMoveTo').innerHTML = '<option value="">Move selected to group…</option>' + S.groups.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('');

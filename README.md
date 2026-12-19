@@ -35,6 +35,7 @@ Users sign in with a link emailed by Supabase. Row level security only lets sign
 |---|---|
 | `refresh_seasonality()` | Each month's share = active products' units in that calendar month ÷ their total units, over the latest 12 months loaded. |
 | `refresh_combined_lines()` | For each `single_line` group, rebuilds its `ALL <group>` product (`product.is_combined`): monthly units, report totals and sales = sum of the group's products; std cost and each price list's price = units-weighted averages. Runs after every report load. |
+| Triggers `group_changed` / `group_changed_del` on `product_group` (`drop_combined_line(group_id)`) | Keep the ALL line in step with the **Groups** page: a new or newly single-line group gets its `ALL <group>` product; renaming a group renames its ALL line (its history and forecast follow); turning single line off, or deleting the group, removes the ALL line and its rows. A group that still has products cannot be deleted. |
 | `create_forecast(name, start, end)` | For every product in a non-deleted group (for `single_line` groups, only the ALL line): units sold in the latest 12 months × that month's `seasonality.share_pct` ÷ 100. |
 | `price_on(code, date)` | Price from the newest price list on or before the date that prices the product. |
 | `create_price_list_from_average(date, uplift %, round to)` | Price = sales ÷ units in the latest report, × (1 + uplift), rounded. |

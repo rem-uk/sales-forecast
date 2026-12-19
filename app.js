@@ -160,8 +160,8 @@ function renderProducts() {
     && (!s || (p.code + ' ' + p.description + ' ' + p.group_name).toLowerCase().includes(s)));
   const gOpts = sel => S.groups.map(x => `<option value="${x.id}"${x.name === sel ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
   $('#tProducts tbody').innerHTML = list.map(p => `<tr class="${p.is_deleted ? 'del' : ''}">
-    <td><select data-code="${esc(p.code)}" data-f="group" aria-label="Group for ${esc(p.code)}">${gOpts(p.group_name)}</select></td>
     <td>${esc(p.code)}</td><td>${esc(p.description)}</td>
+    <td><select data-code="${esc(p.code)}" data-f="group" aria-label="Group for ${esc(p.code)}">${gOpts(p.group_name)}</select></td>
     <td class="n"><input data-code="${esc(p.code)}" data-f="cost" type="number" step="0.01" value="${p.std_cost == null ? '' : (+p.std_cost).toFixed(2)}" aria-label="Std cost for ${esc(p.code)}"></td>
     <td class="n">${gbp(p.current_price, 0)}</td><td class="n" data-margin="${esc(p.code)}">${pct(marginPct(p))}</td>
     <td>${p.is_group_total ? '<span class="tag">group total</span>' : ''}${p.is_combined ? '<span class="tag">combined line</span>' : ''}${p.rolled_up ? '<span class="tag">in ALL line</span>' : ''}</td></tr>`).join('');

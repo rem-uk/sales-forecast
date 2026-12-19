@@ -46,6 +46,7 @@ Users sign in with a link emailed by Supabase. Row level security only lets sign
 | `v_product` | Each product with group, today's price, last 12 months' units and `avg_sp`. |
 | `v_avg_sp` | Average selling price per product: 12-month sales £ ÷ units in the latest report (a combined line uses the total of its members). |
 | `v_forecast_value` | Each forecast line with price in force that month, sales value = units × price, margin = units × (price − std cost). |
+| Forecast screen, Value £ | Actual months = actual units × `avg_sp`; forecast months = forecast units × today's price. The Chart uses the same rule. |
 | `v_forecast_summary` | `v_forecast_value` totalled by forecast, financial year and group. |
 
 ## Files

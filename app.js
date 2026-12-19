@@ -407,6 +407,10 @@ const winMonths = k => Array.from({ length: 12 }, (_, i) => addMonths('2025-04',
 // Sort order of groups on the forecast and chart: normal groups, then single-line (ALL) groups, then deleted groups.
 const groupRank = name => rankOf(S.groups.find(x => x.name === name));
 const byGroup = (ga, gb) => groupRank(ga) - groupRank(gb) || (ga || '').localeCompare(gb || '');
+// Value £: actual months use actual units × Avg SP (12-month sales ÷ units in the latest report);
+// forecast months use forecast units × today's price list price.
+const actPrice = p => p?.avg_sp == null ? null : +p.avg_sp;
+const fcPrice = p => p?.current_price == null ? null : +p.current_price;
 function renderForecast() {
   const mode = $('#fcMode').value, months = winMonths(S.winStart), val = mode === 'value' || mode === 'vpct';
   const isFY = months[0].endsWith('-04'), totLbl = isFY ? fy(months[0]) : '12m total';
@@ -429,11 +433,11 @@ function renderForecast() {
   for (const a of S.actuals || []) { const m = a.month.slice(0, 7); if (inYear.has(m)) { const r = row(a.product_code); if (r) r.a[m] = +a.units || 0; } }
   for (const l of S.lines || []) { const m = l.month.slice(0, 7); if (inYear.has(m)) { const r = row(l.product_code); if (r) r.f[m] = l; } }
   // Denominator for the % view: total sales value of ALL products in each month (ignores the group and search filters),
-  // using the same rule as the cells: actual units if the month has actuals, otherwise forecast units; × today's price.
+  // using the same rule as the cells: actual units × Avg SP if the month has actuals, otherwise forecast units × today's price.
   const tot = {}, hasAct = {};
-  const ok = code => { const p = pmap.get(code); return p && !p.is_group_total && !p.rolled_up && p.current_price != null ? p : null; };
-  for (const x of S.actuals || []) { const m = x.month.slice(0, 7), p = inYear.has(m) && ok(x.product_code); if (!p) continue; (hasAct[x.product_code] ||= {})[m] = 1; tot[m] = (tot[m] || 0) + (+x.units || 0) * p.current_price; }
-  for (const l of S.lines || []) { const m = l.month.slice(0, 7), p = inYear.has(m) && ok(l.product_code); if (!p || isAct(m) || hasAct[l.product_code]?.[m]) continue; tot[m] = (tot[m] || 0) + (+l.units || 0) * p.current_price; }
+  const ok = code => { const p = pmap.get(code); return p && !p.is_group_total && !p.rolled_up ? p : null; };
+  for (const x of S.actuals || []) { const m = x.month.slice(0, 7), p = inYear.has(m) && ok(x.product_code); if (!p) continue; (hasAct[x.product_code] ||= {})[m] = 1; if (actPrice(p) != null) tot[m] = (tot[m] || 0) + (+x.units || 0) * actPrice(p); }
+  for (const l of S.lines || []) { const m = l.month.slice(0, 7), p = inYear.has(m) && ok(l.product_code); if (!p || isAct(m) || hasAct[l.product_code]?.[m] || fcPrice(p) == null) continue; tot[m] = (tot[m] || 0) + (+l.units || 0) * fcPrice(p); }
   S.fcDenom = months.map(m => tot[m] || 0); S.fcDenom.push(S.fcDenom.reduce((x, y) => x + y, 0));
   // Group order always comes first; within a group, sort by S.fcSort (code or description), dir 1 = A–Z, -1 = Z–A.
   const key = r => S.fcSort.by === 'desc' ? (r.p?.description || '') : r.code;
@@ -444,13 +448,13 @@ function renderForecast() {
   const body = [];
   sorted.forEach(({ p, code, a, f }, i) => {
     const grp = p?.group_name || '';
-    const price = p?.current_price == null ? null : +p.current_price;
-    const fig = u => val ? (price == null ? null : u * price) : u;
+    const aPrice = actPrice(p), fPrice = fcPrice(p);
+    const fig = (u, price) => val ? (price == null ? null : u * price) : u;
     const cells = months.map(m => {
-      if (m in a || isAct(m)) { const v = fig(a[m] || 0); return v == null ? '<td></td>' : `<td class="n act" data-v="${v}">${num(v)}</td>`; }
+      if (m in a || isAct(m)) { const v = fig(a[m] || 0, aPrice); return v == null ? '<td></td>' : `<td class="n act" data-v="${v}">${num(v)}</td>`; }
       const l = f[m]; if (!l) return '<td></td>';
       const chg = Math.abs((+l.units) - (+l.suggested_units)) > 0.001;
-      if (mode !== 'units') { const v = fig(+l.units || 0); return v == null ? '<td></td>' : `<td class="n fcv${chg ? ' chg' : ''}" data-v="${v}" title="Forecast ${num(l.units)} units">${num(v)}</td>`; }
+      if (mode !== 'units') { const v = fig(+l.units || 0, fPrice); return v == null ? '<td></td>' : `<td class="n fcv${chg ? ' chg' : ''}" data-v="${v}" title="Forecast ${num(l.units)} units">${num(v)}</td>`; }
       return `<td class="n"><input type="number" step="1" data-code="${esc(code)}" data-month="${l.month}" value="${+l.units}" class="fc${chg ? ' chg' : ''}" title="Forecast. Suggested ${num(l.suggested_units, 2)}" aria-label="${esc(code)} ${mLabel(m)}"></td>`;
     }).join('');
     body.push(`<tr class="pr" data-g="${esc(grp)}"><td class="one">${esc(grp)}</td><td class="one code" title="${esc(code)}">${esc(code)}</td><td class="one desc" title="${esc(p?.description)}">${esc(p?.description)}</td>${cells}<td class="n fy" data-fy="1"></td></tr>`);
@@ -545,9 +549,10 @@ function renderChart() {
   const pmap = new Map(S.products.map(p => [p.code, p]));
   const val = {}, monthsSet = new Set(), fcMonths = new Set(), actMonths = new Set();
   const add = (code, ym, units, isFc) => {
-    const p = pmap.get(code); if (!p || p.is_group_total || p.rolled_up || p.current_price == null) return;
-    const g = p.group_name; (val[g] ||= {}); val[g][ym] = (val[g][ym] || 0) + units * p.current_price;
+    const p = pmap.get(code); if (!p || p.is_group_total || p.rolled_up) return;
     monthsSet.add(ym); (isFc ? fcMonths : actMonths).add(ym);
+    const price = isFc ? fcPrice(p) : actPrice(p); if (price == null) return;
+    const g = p.group_name; (val[g] ||= {}); val[g][ym] = (val[g][ym] || 0) + units * price;
   };
   for (const a of S.actuals || []) add(a.product_code, a.month.slice(0, 7), +a.units || 0, false);
   for (const l of S.chLines || []) { const ym = l.month.slice(0, 7); if (!actMonths.has(ym)) add(l.product_code, ym, +l.units || 0, true); }

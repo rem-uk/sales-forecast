@@ -189,7 +189,7 @@ function renderProducts() {
   const custom = p => p.is_combined && p.code !== 'ALL ' + p.group_name; // made with Combine, not a group's ALL line
   $('#tProducts tbody').innerHTML = sortProducts(list, 'tProducts').map(p => `<tr class="${p.is_deleted ? 'del' : ''}">
     <td class="c">${p.is_combined || p.is_group_total ? '' : `<input type="checkbox" data-sel="${esc(p.code)}"${S.sel.has(p.code) ? ' checked' : ''} aria-label="Select ${esc(p.code)}">`}</td>
-    <td>${esc(p.code)}</td><td>${esc(p.description)}</td>
+    <td>${esc(p.code)}</td><td><input class="desc" data-code="${esc(p.code)}" data-f="desc" maxlength="200" value="${esc(p.description || '')}" title="${esc(p.description || '')}" aria-label="Description for ${esc(p.code)}"></td>
     <td><select data-code="${esc(p.code)}" data-f="group"${p.is_combined ? ' disabled title="A combined line stays in its group"' : ''} aria-label="Group for ${esc(p.code)}">${gOpts(p.group_name)}</select></td>
     <td class="n"><input data-code="${esc(p.code)}" data-f="cost" type="number" step="0.01" value="${p.std_cost == null ? '' : (+p.std_cost).toFixed(2)}" aria-label="Std cost for ${esc(p.code)}"></td>
     <td class="n">${gbp(p.current_price, 0)}</td><td class="n" data-margin="${esc(p.code)}">${pct(marginPct(p))}</td>
@@ -254,6 +254,12 @@ $('#tProducts').addEventListener('change', async e => {
       await q(sb.rpc('refresh_combined_lines'));
       status(`${code} moved to ${g.name}.`, true);
       await productsChanged();
+    } else if (el.dataset.f === 'desc') {
+      // uploads never overwrite a description, so edits here are kept
+      const p = S.products.find(x => x.code === code), v = el.value.trim();
+      if (!v) { el.value = p.description || ''; return; }
+      await q(sb.from('product').update({ description: v }).eq('code', code));
+      p.description = v; el.title = v;
     } else {
       const v = el.value === '' ? null : +el.value;
       await q(sb.from('product').update({ std_cost: v }).eq('code', code));

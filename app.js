@@ -137,7 +137,7 @@ function renderGroups() {
   $('#gCount').textContent = `${S.groups.length} groups.`;
 }
 // After any group change, other pages reload their data the next time they are opened.
-const groupsChanged = async () => { S.loaded = { groups: true }; S.products = []; S.lines = null; await loadGroups(); renderGroups(); };
+const groupsChanged = async () => { S.loaded = { groups: true }; S.products = []; S.lines = null; S.actuals = null; await loadGroups(); renderGroups(); };
 $('#tGroups').addEventListener('change', async e => {
   const el = e.target.closest('input[data-g]'); if (!el) return;
   const g = S.groups.find(x => x.id == el.dataset.g), f = el.dataset.f;
@@ -208,7 +208,7 @@ function selUpdate() {
   $('#pCombine').disabled = S.sel.size < 2;
   $('#pCombine').textContent = S.sel.size ? `Combine ${S.sel.size} selected into one line` : 'Combine selected into one line';
 }
-const productsChanged = async () => { S.sel.clear(); S.loaded = { products: true }; S.lines = null; S.groups = []; await loadProductBase(); renderProducts(); };
+const productsChanged = async () => { S.sel.clear(); S.loaded = { products: true }; S.lines = null; S.actuals = null; S.groups = []; await loadProductBase(); renderProducts(); };
 // Tick or untick every product currently shown
 $('#pSelAll').addEventListener('change', e => {
   for (const b of document.querySelectorAll('#tProducts tbody input[data-sel]')) { b.checked = e.target.checked; e.target.checked ? S.sel.add(b.dataset.sel) : S.sel.delete(b.dataset.sel); }

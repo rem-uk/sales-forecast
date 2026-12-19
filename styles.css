@@ -94,3 +94,5 @@ button.sm{min-height:0;padding:1px 8px;font-size:12px;margin-left:4px}
 th.sort{cursor:pointer;user-select:none;text-decoration:underline dotted}
 #tProducts input.desc{width:100%;min-width:30ch;text-align:left}
 #tProducts td.code,#tProducts th[data-lsort=code]{width:1%;white-space:nowrap;max-width:14ch;overflow:hidden;text-overflow:ellipsis}
+#tSeason td:nth-child(-n+2),#tSeason th:nth-child(-n+2){width:1%;white-space:nowrap;padding-right:1.5em}
+#tSeason input{width:5em}

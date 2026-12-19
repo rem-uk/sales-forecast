@@ -278,20 +278,22 @@ async function loadSeason() {
 function renderSeason() {
   const max = Math.max(...S.season.map(s => +s.share_pct), 1);
   $('#tSeason tbody').innerHTML = S.season.map(s => `<tr><td>${['January','February','March','April','May','June','July','August','September','October','November','December'][s.month - 1]}</td>
-    <td class="n"><input type="number" step="0.001" data-m="${s.month}" value="${(+s.share_pct).toFixed(3)}" aria-label="Share for month ${s.month}"></td>
-    <td style="width:50%"><div class="sbar" style="width:${(+s.share_pct / max * 100).toFixed(1)}%"></div></td></tr>`).join('');
+    <td class="n"><input type="number" step="0.1" data-m="${s.month}" data-full="${+s.share_pct}" value="${(+s.share_pct).toFixed(1)}" aria-label="Share for month ${s.month}"></td>
+    <td><div class="sbar" style="width:${(+s.share_pct / max * 100).toFixed(1)}%"></div></td></tr>`).join('');
   sumSeason();
   $('#sBasis').textContent = S.season[0]?.basis ? 'Basis: ' + S.season[0].basis : '';
 }
+// Shares show to 1 dp; a month left unchanged keeps its full stored value, so saving doesn't round it.
+const seasonVal = i => i.value === (+i.dataset.full).toFixed(1) ? +i.dataset.full : (+i.value || 0);
 function sumSeason() {
-  const t = [...document.querySelectorAll('#tSeason input')].reduce((a, i) => a + (+i.value || 0), 0);
-  $('#sTotal').textContent = t.toFixed(3) + '%';
-  $('#sTotal').style.color = Math.abs(t - 100) > 0.01 ? 'var(--acc)' : '';
+  const t = [...document.querySelectorAll('#tSeason input')].reduce((a, i) => a + seasonVal(i), 0);
+  $('#sTotal').textContent = t.toFixed(1) + '%';
+  $('#sTotal').style.color = Math.abs(t - 100) > 0.05 ? 'var(--acc)' : '';
 }
 $('#tSeason').addEventListener('input', sumSeason);
 $('#sSave').onclick = async () => {
   try {
-    const rows = [...document.querySelectorAll('#tSeason input')].map(i => ({ month: +i.dataset.m, share_pct: +i.value, basis: 'Edited by hand' }));
+    const rows = [...document.querySelectorAll('#tSeason input')].map(i => ({ month: +i.dataset.m, share_pct: seasonVal(i), basis: 'Edited by hand' }));
     await q(sb.from('seasonality').upsert(rows));
     status('Seasonality saved. New forecasts will use it.', true);
     await loadSeason();

@@ -93,9 +93,12 @@ async function loadGroups() {
   S.groups = (await q(sb.from('product_group').select('id,name,is_deleted,single_line,sort_order,product(count)').order('name')))
     .map(g => ({ ...g, n: Math.max(0, (g.product?.[0]?.count ?? 0) - (g.single_line ? 1 : 0)) }))
     .sort((a, b) => rankOf(a) - rankOf(b) || a.name.localeCompare(b.name));
-  const opts = '<option value="">All groups</option>' + S.groups.filter(g => g.n > 0).map(g => `<option value="${g.id}">${esc(g.name)}</option>`).join('');
-  $('#fGroup').innerHTML = opts;
-  $('#fcGroup').innerHTML = opts;
+  // Rebuild the group filters but keep whatever is selected (a selected group stays listed even once it is empty).
+  for (const id of ['#fGroup', '#fcGroup']) {
+    const el = $(id), keep = el.value;
+    el.innerHTML = '<option value="">All groups</option>' + S.groups.filter(g => g.n > 0 || String(g.id) === keep).map(g => `<option value="${g.id}">${esc(g.name)}</option>`).join('');
+    el.value = S.groups.some(g => String(g.id) === keep) ? keep : '';
+  }
 }
 async function loadProductBase() {
   if (!S.groups.length) await loadGroups();

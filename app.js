@@ -179,7 +179,7 @@ async function loadProducts() {
   await loadProductBase();
   renderProducts();
 }
-const marginPct = p => p.current_price > 0 && p.std_cost != null ? (p.current_price - p.std_cost) / p.current_price * 100 : null;
+const marginPct = p => p.avg_sp > 0 && p.std_cost != null ? (p.avg_sp - p.std_cost) / p.avg_sp * 100 : null; // margin on the 12-month Avg SP
 function renderProducts() {
   const g = $('#fGroup').value, st = $('#fStatus').value, s = $('#q').value.trim().toLowerCase();
   const gname = g ? S.groups.find(x => x.id == g)?.name : null;
@@ -192,7 +192,7 @@ function renderProducts() {
     <td class="code" title="${esc(p.code)}">${esc(p.code)}</td><td><input class="desc" data-code="${esc(p.code)}" data-f="desc" maxlength="200" value="${esc(p.description || '')}" title="${esc(p.description || '')}" aria-label="Description for ${esc(p.code)}"></td>
     <td><select data-code="${esc(p.code)}" data-f="group"${p.is_combined ? ' disabled title="A combined line stays in its group"' : ''} aria-label="Group for ${esc(p.code)}">${gOpts(p.group_name)}</select></td>
     <td class="n"><input data-code="${esc(p.code)}" data-f="cost" type="number" step="0.01" value="${p.std_cost == null ? '' : (+p.std_cost).toFixed(2)}" aria-label="Std cost for ${esc(p.code)}"></td>
-    <td class="n" title="12-month sales ÷ units in the latest report">${gbp(p.avg_sp, 0)}</td><td class="n">${gbp(p.current_price, 0)}</td><td class="n" data-margin="${esc(p.code)}">${pct(marginPct(p))}</td>
+    <td class="n" title="12-month sales ÷ units in the latest report">${gbp(p.avg_sp, 0)}</td><td class="n" data-margin="${esc(p.code)}">${pct(marginPct(p))}</td>
     <td>${p.is_group_total ? '<span class="tag">group total</span>' : ''}${p.is_combined ? '<span class="tag">combined line</span>' : ''}${custom(p) ? ` <button type="button" class="sm" data-split="${esc(p.code)}">Split</button>` : ''}${p.rolled_up ? `<span class="tag">in ${p.combine_into ? esc(p.combine_into) : 'ALL line'}</span>` : ''}</td></tr>`).join('');
   $('#pCount').textContent = `${list.length} of ${S.products.length} products shown.`;
   $('#pMoveTo').innerHTML = '<option value="">Move selected to group…</option>' + S.groups.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('');

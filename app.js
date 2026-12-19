@@ -176,14 +176,34 @@ function renderProducts() {
     <td class="n">${gbp(p.current_price, 0)}</td><td class="n" data-margin="${esc(p.code)}">${pct(marginPct(p))}</td>
     <td>${p.is_group_total ? '<span class="tag">group total</span>' : ''}${p.is_combined ? '<span class="tag">combined line</span>' : ''}${custom(p) ? ` <button type="button" class="sm" data-split="${esc(p.code)}">Split</button>` : ''}${p.rolled_up ? `<span class="tag">in ${p.combine_into ? esc(p.combine_into) : 'ALL line'}</span>` : ''}</td></tr>`).join('');
   $('#pCount').textContent = `${list.length} of ${S.products.length} products shown.`;
+  $('#pMoveTo').innerHTML = '<option value="">Move selected to group…</option>' + S.groups.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('');
+  const shown = new Set(list.map(p => p.code)); for (const c of [...S.sel]) if (!shown.has(c)) S.sel.delete(c); // only products on screen stay ticked
+  const boxes = [...document.querySelectorAll('#tProducts tbody input[data-sel]')];
+  $('#pSelAll').checked = boxes.length > 0 && boxes.every(b => b.checked);
   selUpdate();
 }
 S.sel = new Set(); // products ticked for Combine
 function selUpdate() {
+  $('#pMoveTo').disabled = !S.sel.size;
+  $('#pMoveTo').options[0].text = S.sel.size ? `Move ${S.sel.size} selected to group…` : 'Move selected to group…';
   $('#pCombine').disabled = S.sel.size < 2;
   $('#pCombine').textContent = S.sel.size ? `Combine ${S.sel.size} selected into one line` : 'Combine selected into one line';
 }
 const productsChanged = async () => { S.sel.clear(); S.loaded = { products: true }; S.lines = null; S.groups = []; await loadProductBase(); renderProducts(); };
+// Tick or untick every product currently shown
+$('#pSelAll').addEventListener('change', e => {
+  for (const b of document.querySelectorAll('#tProducts tbody input[data-sel]')) { b.checked = e.target.checked; e.target.checked ? S.sel.add(b.dataset.sel) : S.sel.delete(b.dataset.sel); }
+  selUpdate();
+});
+// Move every ticked product to the chosen group in one go
+$('#pMoveTo').addEventListener('change', async e => {
+  const gid = +e.target.value, codes = [...S.sel]; if (!gid || !codes.length) return;
+  try {
+    await q(sb.from('product').update({ group_id: gid }).in('code', codes));
+    await q(sb.rpc('refresh_combined_lines'));
+    await productsChanged();
+  } catch (err) { fail(err); await productsChanged(); }
+});
 $('#pCombine').addEventListener('click', () => {
   const codes = [...S.sel], first = S.products.find(p => p.code === codes[0]);
   dialog('Combine into one line', `

@@ -14,7 +14,13 @@ const MN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct'
 const mLabel = m => MN[+m.slice(5, 7) - 1] + ' ' + m.slice(2, 4);
 const fy = m => { const y = +m.slice(0, 4), mo = +m.slice(5, 7); const s = mo >= 4 ? y : y - 1; return 'FY' + String(s).slice(2) + '/' + String(s + 1).slice(2); };
 const fmtD = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-const status = (t, ok) => { const s = $('#status'); s.textContent = t || ''; s.hidden = !t; s.style.borderColor = ok ? 'var(--ink)' : ''; };
+// Messages bar: confirmations (ok) clear themselves after 4 seconds; errors stay until the next action.
+let statusTimer;
+const status = (t, ok) => {
+  const s = $('#status'); clearTimeout(statusTimer);
+  s.textContent = t || ''; s.hidden = !t; s.style.borderColor = ok ? 'var(--ink)' : '';
+  if (t && ok) statusTimer = setTimeout(() => { s.hidden = true; }, 4000);
+};
 function fail(e) { console.error(e); status('Error: ' + (e?.message || e)); }
 async function q(p) { const { data, error } = await p; if (error) throw error; return data; }
 async function fetchAll(build) {
@@ -600,7 +606,7 @@ $('#dX').onclick = closeD; $('#dCancel').onclick = closeD;
 $('#dForm').addEventListener('submit', async e => {
   e.preventDefault(); if (!dFn) return;
   $('#dOk').disabled = true;
-  try { await dFn(); closeD(); status('Done.', true); }
+  try { await dFn(); closeD(); }
   catch (err) { $('#dErr').textContent = err.message || String(err); $('#dErr').hidden = false; $('#dOk').disabled = false; }
 });
 

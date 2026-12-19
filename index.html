@@ -6,7 +6,7 @@
 <title>REM Sales Forecast</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=10">
+<link rel="stylesheet" href="styles.css?v=11">
 </head>
 <body>
 <header><div class="wrap">
@@ -39,7 +39,6 @@
   </section>
 
   <section id="v-chart" hidden>
-    <p class="note">Monthly sales value of the selected forecast: actual units (<code>sales_actual</code>) and forecast units (<code>forecast_line</code>) × each product's selling price today (<code>v_product.current_price</code>). Products rolled into an ALL line are counted once, through that line. Faded bars are forecast months.</p>
     <div class="bar">
       <select id="chFc" aria-label="Forecast"></select>
       <select id="chGroup" aria-label="Group"><option value="">All groups (largest 7 + other)</option></select>
@@ -50,7 +49,6 @@
   </section>
 
   <section id="v-products" hidden>
-    <p class="note">Table: <code>product</code> joined to <code>product_group</code>. Price comes from the price list in force today (<code>price_on</code>). Margin % = (price − std cost) ÷ price. Products in a group with <code>is_deleted</code> ticked keep their history but are never forecast. <b>Combine:</b> tick two or more products in the same group and click Combine to forecast them as one line in that group (<code>combine_products()</code>); <b>Split</b> undoes it (<code>split_combined()</code>).</p>
     <div class="bar">
       <input type="search" id="q" placeholder="Search code, description or group" aria-label="Search">
       <select id="fGroup" aria-label="Group"></select>
@@ -69,7 +67,6 @@
   </section>
 
   <section id="v-groups" hidden>
-    <p class="note">Table: <code>product_group</code>. Type over a name to rename it; it saves when you leave the box. <b>One line</b> forecasts the whole group as a single <code>ALL &lt;group&gt;</code> product (like spares). <b>Deleted</b> keeps the group's history but never forecasts its products, and lists it last. A group can only be deleted when it has no products: move them on the Products page first. New product codes from an upload always go to <b>NEW</b>.</p>
     <div class="bar"><button id="gNew" class="pri" type="button">New group</button></div>
     <div class="panel scroll"><table id="tGroups">
       <thead><tr><th>Group</th><th class="n">Products</th><th class="c">One line</th><th class="c">Deleted</th><th></th></tr></thead>
@@ -79,7 +76,6 @@
   </section>
 
   <section id="v-seasonality" hidden>
-    <p class="note">Table: <code>seasonality</code>. The share of a year's units sold in each calendar month, used for every product when a forecast is built. Edit any month; the total should be 100%. <b>Recalculate</b> runs <code>refresh_seasonality()</code>, which resets every month from the actual units of all active products over the latest 12 months loaded.</p>
     <div class="panel"><table id="tSeason">
       <thead><tr><th>Month</th><th class="n">Share %</th><th>Bar</th></tr></thead>
       <tbody></tbody>
@@ -89,7 +85,6 @@
   </section>
 
   <section id="v-prices" hidden>
-    <p class="note">Tables: <code>price_list</code> (one row per effective date) and <code>price_list_item</code> (price of each product in that list). A list applies from its date until the next list starts. Products with no price in a list fall back to the previous list; a forecast line with no price at all shows no value.</p>
     <div class="bar">
       <select id="plSel" aria-label="Price list"></select>
       <button id="plFromAvg">New list from average selling price</button>
@@ -104,7 +99,6 @@
   </section>
 
   <section id="v-forecasts" hidden>
-    <p class="note">Tables: <code>forecast</code> (named versions) and <code>forecast_line</code> (units per product per month). <code>create_forecast()</code> sets each line to: <i>units sold in the latest 12 months × that month's seasonality share</i>. That figure is kept to 2 decimals in <code>suggested_units</code>; <code>units</code> starts as it rounded to a whole number and is the number you edit. Values come from <code>v_forecast_value</code>: units × price in force that month, margin = units × (price − std cost).</p>
     <div class="bar">
       <select id="fcSel" aria-label="Forecast"></select>
       <button id="fcNew" class="pri">New forecast</button>
@@ -115,11 +109,9 @@
       <span class="fynav"><button id="fyPrev" aria-label="Previous month">◀</button><b id="fyLbl"></b><button id="fyNext" aria-label="Next month">▶</button></span>
     </div>
     <div class="panel scroll grid"><table id="tFc"><thead></thead><tbody></tbody><tfoot></tfoot></table></div>
-    <p class="note">Twelve months at a time, starting April 2025; use ◀ ▶ to move the window one month. The last column totals the 12 months shown (labelled FY when the window is April to March). Plain figures are actual units from <code>sales_actual</code>; <i>italic boxes</i> are forecast units from <code>forecast_line</code>. Blank means no data for that month. <b>Value £</b> multiplies every month, actual and forecast, by the product's selling price today (<code>v_product.current_price</code>); switch back to Units to edit. <b>Value: % of month</b> shows each product's sales value as a share of that month's total sales value for the whole business (whatever group or search is selected); the last column is its share of the 12-month total. All rounded to 1 dp. Type over a forecast month to change it; it saves when you leave the box. A changed figure is marked in red; hover to see the suggestion.</p>
   </section>
 
   <section id="v-load" hidden>
-    <p class="note">Reads a PGSA report (.xls or .xlsx) in your browser, then calls <code>start_report()</code> and <code>load_report_rows()</code>. Products are matched on code only; the report's groups are ignored. New product codes go into the group <b>NEW</b>; existing products keep their group and description, and only their standard cost is refreshed. Monthly units overwrite any months already loaded.</p>
     <div class="drop panel pad"><input type="file" id="file" accept=".xls,.xlsx" aria-label="Choose report"></div>
     <div id="preview"></div>
     <h3>Reports loaded</h3>
@@ -136,6 +128,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
-<script type="module" src="app.js?v=10"></script>
+<script type="module" src="app.js?v=11"></script>
 </body>
 </html>

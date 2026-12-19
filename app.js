@@ -104,6 +104,25 @@ async function loadProductBase() {
   S.products = await fetchAll(() => sb.from('v_product').select('code,description,group_name,is_deleted,std_cost,current_price,units_last_12m,is_group_total,is_combined,rolled_up,combine_into').order('group_name').order('code'));
 }
 
+/* ---------- sorting product lists (Products and Price lists pages) ---------- */
+// Click Group, Code or Description in the header to sort; click again to reverse. Group sorts by group, then code.
+const listSort = { tProducts: { by: 'group', dir: 1 }, tPrices: { by: 'group', dir: 1 } };
+function sortProducts(list, tableId) {
+  const st = listSort[tableId], cmp = (a, b) => (a || '').localeCompare(b || '', 'en-GB', { numeric: true });
+  const key = { code: p => p.code, desc: p => p.description };
+  const out = [...list].sort((x, y) => st.dir * (st.by === 'group' ? (groupRank(x.group_name) - groupRank(y.group_name) || cmp(x.group_name, y.group_name) || cmp(x.code, y.code)) : cmp(key[st.by](x), key[st.by](y)) || cmp(x.code, y.code)));
+  for (const th of document.querySelectorAll(`#${tableId} th[data-lsort]`))
+    th.querySelector('.arr').textContent = th.dataset.lsort === st.by ? (st.dir > 0 ? ' ▲' : ' ▼') : '';
+  return out;
+}
+for (const [tableId, render] of [['tProducts', () => renderProducts()], ['tPrices', () => renderPrices()]])
+  $('#' + tableId + ' thead').addEventListener('click', e => {
+    const th = e.target.closest('th[data-lsort]'); if (!th) return;
+    const st = listSort[tableId];
+    listSort[tableId] = th.dataset.lsort === st.by ? { by: st.by, dir: -st.dir } : { by: th.dataset.lsort, dir: 1 };
+    render();
+  });
+
 /* ---------- groups ---------- */
 // Table product_group. Database triggers keep each group's ALL line in step (see README).
 async function loadGroupsView() { await loadGroups(); renderGroups(); }
@@ -168,7 +187,7 @@ function renderProducts() {
     && (!s || (p.code + ' ' + p.description + ' ' + p.group_name).toLowerCase().includes(s)));
   const gOpts = sel => S.groups.map(x => `<option value="${x.id}"${x.name === sel ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
   const custom = p => p.is_combined && p.code !== 'ALL ' + p.group_name; // made with Combine, not a group's ALL line
-  $('#tProducts tbody').innerHTML = list.map(p => `<tr class="${p.is_deleted ? 'del' : ''}">
+  $('#tProducts tbody').innerHTML = sortProducts(list, 'tProducts').map(p => `<tr class="${p.is_deleted ? 'del' : ''}">
     <td class="c">${p.is_combined || p.is_group_total ? '' : `<input type="checkbox" data-sel="${esc(p.code)}"${S.sel.has(p.code) ? ' checked' : ''} aria-label="Select ${esc(p.code)}">`}</td>
     <td>${esc(p.code)}</td><td>${esc(p.description)}</td>
     <td><select data-code="${esc(p.code)}" data-f="group"${p.is_combined ? ' disabled title="A combined line stays in its group"' : ''} aria-label="Group for ${esc(p.code)}">${gOpts(p.group_name)}</select></td>
@@ -298,7 +317,7 @@ function renderPrices() {
   const list = act.filter(p => !s || (p.code + ' ' + p.description + ' ' + p.group_name).toLowerCase().includes(s));
   const priced = act.filter(p => S.items.has(p.code)).length, missing = act.length - priced;
   $('#plInfo').textContent = L ? `${priced} active products priced${missing ? ` (${missing} without a price)` : ''}. ${L.notes || ''}` : 'Create a price list to start.';
-  $('#tPrices tbody').innerHTML = L ? list.map(p => {
+  $('#tPrices tbody').innerHTML = L ? sortProducts(list, 'tPrices').map(p => {
     const v = S.items.get(p.code); const m = v && p.std_cost != null ? (v - p.std_cost) / v * 100 : null;
     return `<tr><td>${esc(p.group_name)}</td><td>${esc(p.code)}</td><td>${esc(p.description)}</td>
       <td class="n"><input type="number" step="0.01" data-code="${esc(p.code)}" value="${v == null ? '' : v.toFixed(2)}" aria-label="Price for ${esc(p.code)}"></td>

@@ -30,7 +30,7 @@ async function fetchAll(build) {
 const S = { groups: [], products: [], lists: [], forecasts: [], season: [] };
 
 /* ---------- routing ---------- */
-const views = ['forecasts', 'chart', 'products', 'prices', 'seasonality', 'load'];
+const views = ['forecasts', 'chart', 'products', 'groups', 'prices', 'seasonality', 'load'];
 function route() {
   const signedIn = !!S.user;
   $('#nav').hidden = !signedIn;
@@ -46,6 +46,7 @@ async function loadView(v) {
   S.loaded = S.loaded || {};
   S.loaded[v] = true;
   if (v === 'products') await loadProducts();
+  if (v === 'groups') await loadGroupsView();
   if (v === 'seasonality') await loadSeason();
   if (v === 'prices') await loadPrices();
   if (v === 'forecasts') await loadForecasts();
@@ -81,17 +82,70 @@ async function checkAccess() {
 // group order everywhere: NEW (codes waiting to be allocated) first, then normal groups, single-line groups, deleted groups
 const rankOf = g => g?.name === 'NEW' ? -1 : g?.is_deleted ? 2 : g?.single_line ? 1 : 0;
 async function loadGroups() {
-  // product(count) counts each group's products; groups with none are left out of the lists
-  S.groups = (await q(sb.from('product_group').select('id,name,is_deleted,single_line,sort_order,product(count)').order('name'))).filter(g => (g.product?.[0]?.count ?? 1) > 0)
+  // product(count) counts each group's products, including its ALL line if it is a single-line group; g.n = real products.
+  // Every group can be chosen in a product's Group dropdown; the filters only list groups that have products.
+  S.groups = (await q(sb.from('product_group').select('id,name,is_deleted,single_line,sort_order,product(count)').order('name')))
+    .map(g => ({ ...g, n: Math.max(0, (g.product?.[0]?.count ?? 0) - (g.single_line ? 1 : 0)) }))
     .sort((a, b) => rankOf(a) - rankOf(b) || a.name.localeCompare(b.name));
-  const opts = '<option value="">All groups</option>' + S.groups.map(g => `<option value="${g.id}">${esc(g.name)}</option>`).join('');
+  const opts = '<option value="">All groups</option>' + S.groups.filter(g => g.n > 0).map(g => `<option value="${g.id}">${esc(g.name)}</option>`).join('');
   $('#fGroup').innerHTML = opts;
   $('#fcGroup').innerHTML = opts;
 }
 async function loadProductBase() {
   if (!S.groups.length) await loadGroups();
-  S.products = await fetchAll(() => sb.from('v_product').select('code,description,group_name,is_deleted,std_cost,current_price,units_last_12m,is_group_total,is_combined,rolled_up').order('group_name').order('code'));
+  S.products = await fetchAll(() => sb.from('v_product').select('code,description,group_name,is_deleted,std_cost,current_price,units_last_12m,is_group_total,is_combined,rolled_up,combine_into').order('group_name').order('code'));
 }
+
+/* ---------- groups ---------- */
+// Table product_group. Database triggers keep each group's ALL line in step (see README).
+async function loadGroupsView() { await loadGroups(); renderGroups(); }
+function renderGroups() {
+  $('#tGroups tbody').innerHTML = S.groups.map(g => `<tr class="${g.is_deleted ? 'del' : ''}">
+    <td><input data-g="${g.id}" data-f="name" value="${esc(g.name)}" aria-label="Name of group ${esc(g.name)}" class="gname"></td>
+    <td class="n">${g.n}</td>
+    <td class="c"><input type="checkbox" data-g="${g.id}" data-f="single_line"${g.single_line ? ' checked' : ''} aria-label="${esc(g.name)} forecast as one line"></td>
+    <td class="c"><input type="checkbox" data-g="${g.id}" data-f="is_deleted"${g.is_deleted ? ' checked' : ''} aria-label="${esc(g.name)} deleted"></td>
+    <td>${g.n ? '' : `<button type="button" data-g="${g.id}" data-f="del">Delete</button>`}</td></tr>`).join('')
+    || '<tr><td colspan="5" class="note">No groups yet. Use New group to add one.</td></tr>';
+  $('#gCount').textContent = `${S.groups.length} groups.`;
+}
+// After any group change, other pages reload their data the next time they are opened.
+const groupsChanged = async () => { S.loaded = { groups: true }; S.products = []; S.lines = null; await loadGroups(); renderGroups(); };
+$('#tGroups').addEventListener('change', async e => {
+  const el = e.target.closest('input[data-g]'); if (!el) return;
+  const g = S.groups.find(x => x.id == el.dataset.g), f = el.dataset.f;
+  try {
+    if (f === 'name') {
+      const v = el.value.trim();
+      if (!v) { el.value = g.name; return; }
+      await q(sb.from('product_group').update({ name: v }).eq('id', g.id));
+      status(`Group renamed to ${v}.`, true);
+    } else if (f === 'is_deleted') {
+      if (el.checked && !confirm(`Mark ${g.name} as deleted? Its products keep their history but are taken out of every forecast.`)) { el.checked = false; return; }
+      await q(sb.from('product_group').update({ is_deleted: el.checked }).eq('id', g.id));
+      status(`${g.name} ${el.checked ? 'marked deleted' : 'is active again'}.`, true);
+    } else if (f === 'single_line') {
+      if (!el.checked && !confirm(`Stop forecasting ${g.name} as one line? Its ALL line and that line's forecast figures are removed.`)) { el.checked = true; return; }
+      await q(sb.from('product_group').update({ single_line: el.checked }).eq('id', g.id));
+      status(`${g.name} ${el.checked ? 'is now forecast as one ALL line' : 'is forecast product by product'}.`, true);
+    }
+    await groupsChanged();
+  } catch (err) { fail(err); await groupsChanged(); }
+});
+$('#tGroups').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-f="del"]'); if (!b) return;
+  const g = S.groups.find(x => x.id == b.dataset.g);
+  if (!confirm(`Delete the empty group ${g.name}?`)) return;
+  try { await q(sb.from('product_group').delete().eq('id', g.id)); status(`${g.name} deleted.`, true); await groupsChanged(); } catch (err) { fail(err); }
+});
+$('#gNew').addEventListener('click', () => dialog('New group', `
+  <label>Name<input id="d1" required maxlength="80"></label>
+  <label class="chk"><input type="checkbox" id="d2"> Forecast as one ALL line (like spares)</label>
+  <label class="chk"><input type="checkbox" id="d3"> Deleted (history only, never forecast)</label>`, async () => {
+  const name = $('#d1').value.trim(); if (!name) throw new Error('Enter a name.');
+  await q(sb.from('product_group').insert({ name, single_line: $('#d2').checked, is_deleted: $('#d3').checked }));
+  await groupsChanged();
+}));
 
 /* ---------- products ---------- */
 async function loadProducts() {
@@ -105,29 +159,54 @@ function renderProducts() {
   const list = S.products.filter(p => (!gname || p.group_name === gname) && (st === 'all' || (st === 'deleted') === p.is_deleted)
     && (!s || (p.code + ' ' + p.description + ' ' + p.group_name).toLowerCase().includes(s)));
   const gOpts = sel => S.groups.map(x => `<option value="${x.id}"${x.name === sel ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
+  const custom = p => p.is_combined && p.code !== 'ALL ' + p.group_name; // made with Combine, not a group's ALL line
   $('#tProducts tbody').innerHTML = list.map(p => `<tr class="${p.is_deleted ? 'del' : ''}">
-    <td><select data-code="${esc(p.code)}" data-f="group" aria-label="Group for ${esc(p.code)}">${gOpts(p.group_name)}</select></td>
+    <td class="c">${p.is_combined || p.is_group_total ? '' : `<input type="checkbox" data-sel="${esc(p.code)}"${S.sel.has(p.code) ? ' checked' : ''} aria-label="Select ${esc(p.code)}">`}</td>
     <td>${esc(p.code)}</td><td>${esc(p.description)}</td>
+    <td><select data-code="${esc(p.code)}" data-f="group"${p.is_combined ? ' disabled title="A combined line stays in its group"' : ''} aria-label="Group for ${esc(p.code)}">${gOpts(p.group_name)}</select></td>
     <td class="n"><input data-code="${esc(p.code)}" data-f="cost" type="number" step="0.01" value="${p.std_cost == null ? '' : (+p.std_cost).toFixed(2)}" aria-label="Std cost for ${esc(p.code)}"></td>
     <td class="n">${gbp(p.current_price, 0)}</td><td class="n" data-margin="${esc(p.code)}">${pct(marginPct(p))}</td>
-    <td>${p.is_group_total ? '<span class="tag">group total</span>' : ''}${p.is_combined ? '<span class="tag">combined line</span>' : ''}${p.rolled_up ? '<span class="tag">in ALL line</span>' : ''}</td></tr>`).join('');
+    <td>${p.is_group_total ? '<span class="tag">group total</span>' : ''}${p.is_combined ? '<span class="tag">combined line</span>' : ''}${custom(p) ? ` <button type="button" class="sm" data-split="${esc(p.code)}">Split</button>` : ''}${p.rolled_up ? `<span class="tag">in ${p.combine_into ? esc(p.combine_into) : 'ALL line'}</span>` : ''}</td></tr>`).join('');
   $('#pCount').textContent = `${list.length} of ${S.products.length} products shown.`;
+  selUpdate();
 }
+S.sel = new Set(); // products ticked for Combine
+function selUpdate() {
+  $('#pCombine').disabled = S.sel.size < 2;
+  $('#pCombine').textContent = S.sel.size ? `Combine ${S.sel.size} selected into one line` : 'Combine selected into one line';
+}
+const productsChanged = async () => { S.sel.clear(); S.loaded = { products: true }; S.lines = null; S.groups = []; await loadProductBase(); renderProducts(); };
+$('#pCombine').addEventListener('click', () => {
+  const codes = [...S.sel], first = S.products.find(p => p.code === codes[0]);
+  dialog('Combine into one line', `
+    <p class="note">${codes.length} products: ${codes.map(esc).join(', ')}. They must all be in the same group. The new line is forecast instead of them; their sales are added together onto it, and in existing forecasts their figures are added together onto it.</p>
+    <label>Code for the combined line<input id="d1" required maxlength="40" value="${esc((first?.code || '') + ' ALL')}"></label>
+    <label>Description<input id="d2" maxlength="120" value="${esc(first?.description || '')} (combined)"></label>`, async () => {
+    await q(sb.rpc('combine_products', { p_code: $('#d1').value, p_description: $('#d2').value, p_members: codes }));
+    await productsChanged();
+  });
+});
 for (const id of ['#q']) $(id).addEventListener('input', renderProducts);
 for (const id of ['#fGroup', '#fStatus']) $(id).addEventListener('change', renderProducts);
+$('#tProducts').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-split]'); if (!b) return;
+  const code = b.dataset.split;
+  if (!confirm(`Split ${code}? Its products are forecast one by one again. The combined line and its figures in existing forecasts are removed, so create a new forecast to give the products their own figures.`)) return;
+  try { await q(sb.rpc('split_combined', { p_code: code })); status(`${code} split.`, true); await productsChanged(); } catch (err) { fail(err); }
+});
 $('#tProducts').addEventListener('change', async e => {
+  const sel = e.target.closest('input[data-sel]');
+  if (sel) { sel.checked ? S.sel.add(sel.dataset.sel) : S.sel.delete(sel.dataset.sel); selUpdate(); return; }
   const el = e.target.closest('[data-code]'); if (!el) return;
   const code = el.dataset.code;
   try {
     if (el.dataset.f === 'group') {
       await q(sb.from('product').update({ group_id: +el.value }).eq('code', code));
       const p = S.products.find(x => x.code === code), g = S.groups.find(x => x.id == el.value);
-      const was = S.groups.find(x => x.name === p.group_name);
-      p.group_name = g.name; p.is_deleted = g.is_deleted;
-      // moving into or out of a single-line group changes its ALL line
-      if (g.single_line || was?.single_line) await q(sb.rpc('refresh_combined_lines'));
+      // moving a product changes ALL lines and takes it out of any combined line, so rebuild combined lines and reload
+      await q(sb.rpc('refresh_combined_lines'));
       status(`${code} moved to ${g.name}.`, true);
-      renderProducts();
+      await productsChanged();
     } else {
       const v = el.value === '' ? null : +el.value;
       await q(sb.from('product').update({ std_cost: v }).eq('code', code));
@@ -396,7 +475,7 @@ async function loadChart() {
   if (!S.forecasts.length) S.forecasts = await q(sb.from('forecast').select('*').order('created_at', { ascending: false }));
   $('#chFc').innerHTML = S.forecasts.map(f => `<option value="${f.id}">${esc(f.name)}</option>`).join('') || '<option value="">No forecasts yet</option>';
   if ($('#fcSel').value) $('#chFc').value = $('#fcSel').value;
-  $('#chGroup').innerHTML = '<option value="">All groups (largest 7 + other)</option>' + S.groups.filter(g => !g.is_deleted).map(g => `<option value="${esc(g.name)}">${esc(g.name)}</option>`).join('');
+  $('#chGroup').innerHTML = '<option value="">All groups (largest 7 + other)</option>' + S.groups.filter(g => !g.is_deleted && g.n > 0).map(g => `<option value="${esc(g.name)}">${esc(g.name)}</option>`).join('');
   await loadChartLines();
 }
 async function loadChartLines() {

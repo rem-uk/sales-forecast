@@ -6,7 +6,7 @@
 <title>REM Sales Forecast</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=9">
+<link rel="stylesheet" href="styles.css?v=10">
 </head>
 <body>
 <header><div class="wrap">
@@ -18,6 +18,7 @@
     <a href="#forecasts" data-v="forecasts">Forecast</a>
     <a href="#chart" data-v="chart">Chart</a>
     <a href="#products" data-v="products">Products</a>
+    <a href="#groups" data-v="groups">Groups</a>
     <a href="#prices" data-v="prices">Price lists</a>
     <a href="#seasonality" data-v="seasonality">Seasonality</a>
     <a href="#load" data-v="load">Upload</a>
@@ -49,7 +50,7 @@
   </section>
 
   <section id="v-products" hidden>
-    <p class="note">Table: <code>product</code> joined to <code>product_group</code>. Price comes from the price list in force today (<code>price_on</code>). Margin % = (price − std cost) ÷ price. Products in a group with <code>is_deleted</code> ticked keep their history but are never forecast.</p>
+    <p class="note">Table: <code>product</code> joined to <code>product_group</code>. Price comes from the price list in force today (<code>price_on</code>). Margin % = (price − std cost) ÷ price. Products in a group with <code>is_deleted</code> ticked keep their history but are never forecast. <b>Combine:</b> tick two or more products in the same group and click Combine to forecast them as one line in that group (<code>combine_products()</code>); <b>Split</b> undoes it (<code>split_combined()</code>).</p>
     <div class="bar">
       <input type="search" id="q" placeholder="Search code, description or group" aria-label="Search">
       <select id="fGroup" aria-label="Group"></select>
@@ -58,12 +59,23 @@
         <option value="deleted">Deleted (history only)</option>
         <option value="all">All</option>
       </select>
+      <button type="button" id="pCombine" disabled>Combine selected into one line</button>
     </div>
     <div class="panel scroll"><table id="tProducts">
-      <thead><tr><th>Group</th><th>Code</th><th>Description</th><th class="n">Std cost</th><th class="n">Price today</th><th class="n">Margin %</th><th></th></tr></thead>
+      <thead><tr><th class="c"></th><th>Code</th><th>Description</th><th>Group</th><th class="n">Std cost</th><th class="n">Price today</th><th class="n">Margin %</th><th></th></tr></thead>
       <tbody></tbody>
     </table></div>
     <p class="note" id="pCount"></p>
+  </section>
+
+  <section id="v-groups" hidden>
+    <p class="note">Table: <code>product_group</code>. Type over a name to rename it; it saves when you leave the box. <b>One line</b> forecasts the whole group as a single <code>ALL &lt;group&gt;</code> product (like spares). <b>Deleted</b> keeps the group's history but never forecasts its products, and lists it last. A group can only be deleted when it has no products: move them on the Products page first. New product codes from an upload always go to <b>NEW</b>.</p>
+    <div class="bar"><button id="gNew" class="pri" type="button">New group</button></div>
+    <div class="panel scroll"><table id="tGroups">
+      <thead><tr><th>Group</th><th class="n">Products</th><th class="c">One line</th><th class="c">Deleted</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <p class="note" id="gCount"></p>
   </section>
 
   <section id="v-seasonality" hidden>
@@ -107,7 +119,7 @@
   </section>
 
   <section id="v-load" hidden>
-    <p class="note">Reads a PGSA report (.xls or .xlsx) in your browser, then calls <code>start_report()</code> and <code>load_report_rows()</code>. New products and groups are added; existing products keep their group and description, and only their standard cost is refreshed. Monthly units overwrite any months already loaded.</p>
+    <p class="note">Reads a PGSA report (.xls or .xlsx) in your browser, then calls <code>start_report()</code> and <code>load_report_rows()</code>. Products are matched on code only; the report's groups are ignored. New product codes go into the group <b>NEW</b>; existing products keep their group and description, and only their standard cost is refreshed. Monthly units overwrite any months already loaded.</p>
     <div class="drop panel pad"><input type="file" id="file" accept=".xls,.xlsx" aria-label="Choose report"></div>
     <div id="preview"></div>
     <h3>Reports loaded</h3>
@@ -124,6 +136,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
-<script type="module" src="app.js?v=9"></script>
+<script type="module" src="app.js?v=10"></script>
 </body>
 </html>

@@ -93,7 +93,7 @@ async function loadGroups() {
 }
 async function loadProductBase() {
   if (!S.groups.length) await loadGroups();
-  S.products = await fetchAll(() => sb.from('v_product').select('code,description,group_name,is_deleted,std_cost,current_price,units_last_12m,is_group_total,is_combined,rolled_up').order('group_name').order('code'));
+  S.products = await fetchAll(() => sb.from('v_product').select('code,description,group_name,is_deleted,std_cost,current_price,units_last_12m,is_group_total,is_combined,rolled_up,combine_into').order('group_name').order('code'));
 }
 
 /* ---------- groups ---------- */
@@ -159,29 +159,54 @@ function renderProducts() {
   const list = S.products.filter(p => (!gname || p.group_name === gname) && (st === 'all' || (st === 'deleted') === p.is_deleted)
     && (!s || (p.code + ' ' + p.description + ' ' + p.group_name).toLowerCase().includes(s)));
   const gOpts = sel => S.groups.map(x => `<option value="${x.id}"${x.name === sel ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
+  const custom = p => p.is_combined && p.code !== 'ALL ' + p.group_name; // made with Combine, not a group's ALL line
   $('#tProducts tbody').innerHTML = list.map(p => `<tr class="${p.is_deleted ? 'del' : ''}">
+    <td class="c">${p.is_combined || p.is_group_total ? '' : `<input type="checkbox" data-sel="${esc(p.code)}"${S.sel.has(p.code) ? ' checked' : ''} aria-label="Select ${esc(p.code)}">`}</td>
     <td>${esc(p.code)}</td><td>${esc(p.description)}</td>
-    <td><select data-code="${esc(p.code)}" data-f="group" aria-label="Group for ${esc(p.code)}">${gOpts(p.group_name)}</select></td>
+    <td><select data-code="${esc(p.code)}" data-f="group"${p.is_combined ? ' disabled title="A combined line stays in its group"' : ''} aria-label="Group for ${esc(p.code)}">${gOpts(p.group_name)}</select></td>
     <td class="n"><input data-code="${esc(p.code)}" data-f="cost" type="number" step="0.01" value="${p.std_cost == null ? '' : (+p.std_cost).toFixed(2)}" aria-label="Std cost for ${esc(p.code)}"></td>
     <td class="n">${gbp(p.current_price, 0)}</td><td class="n" data-margin="${esc(p.code)}">${pct(marginPct(p))}</td>
-    <td>${p.is_group_total ? '<span class="tag">group total</span>' : ''}${p.is_combined ? '<span class="tag">combined line</span>' : ''}${p.rolled_up ? '<span class="tag">in ALL line</span>' : ''}</td></tr>`).join('');
+    <td>${p.is_group_total ? '<span class="tag">group total</span>' : ''}${p.is_combined ? '<span class="tag">combined line</span>' : ''}${custom(p) ? ` <button type="button" class="sm" data-split="${esc(p.code)}">Split</button>` : ''}${p.rolled_up ? `<span class="tag">in ${p.combine_into ? esc(p.combine_into) : 'ALL line'}</span>` : ''}</td></tr>`).join('');
   $('#pCount').textContent = `${list.length} of ${S.products.length} products shown.`;
+  selUpdate();
 }
+S.sel = new Set(); // products ticked for Combine
+function selUpdate() {
+  $('#pCombine').disabled = S.sel.size < 2;
+  $('#pCombine').textContent = S.sel.size ? `Combine ${S.sel.size} selected into one line` : 'Combine selected into one line';
+}
+const productsChanged = async () => { S.sel.clear(); S.loaded = { products: true }; S.lines = null; S.groups = []; await loadProductBase(); renderProducts(); };
+$('#pCombine').addEventListener('click', () => {
+  const codes = [...S.sel], first = S.products.find(p => p.code === codes[0]);
+  dialog('Combine into one line', `
+    <p class="note">${codes.length} products: ${codes.map(esc).join(', ')}. They must all be in the same group. The new line is forecast instead of them; their sales are added together onto it, and in existing forecasts their figures are added together onto it.</p>
+    <label>Code for the combined line<input id="d1" required maxlength="40" value="${esc((first?.code || '') + ' ALL')}"></label>
+    <label>Description<input id="d2" maxlength="120" value="${esc(first?.description || '')} (combined)"></label>`, async () => {
+    await q(sb.rpc('combine_products', { p_code: $('#d1').value, p_description: $('#d2').value, p_members: codes }));
+    await productsChanged();
+  });
+});
 for (const id of ['#q']) $(id).addEventListener('input', renderProducts);
 for (const id of ['#fGroup', '#fStatus']) $(id).addEventListener('change', renderProducts);
+$('#tProducts').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-split]'); if (!b) return;
+  const code = b.dataset.split;
+  if (!confirm(`Split ${code}? Its products are forecast one by one again. The combined line and its figures in existing forecasts are removed, so create a new forecast to give the products their own figures.`)) return;
+  try { await q(sb.rpc('split_combined', { p_code: code })); status(`${code} split.`, true); await productsChanged(); } catch (err) { fail(err); }
+});
 $('#tProducts').addEventListener('change', async e => {
+  const sel = e.target.closest('input[data-sel]');
+  if (sel) { sel.checked ? S.sel.add(sel.dataset.sel) : S.sel.delete(sel.dataset.sel); selUpdate(); return; }
   const el = e.target.closest('[data-code]'); if (!el) return;
   const code = el.dataset.code;
   try {
     if (el.dataset.f === 'group') {
       await q(sb.from('product').update({ group_id: +el.value }).eq('code', code));
       const p = S.products.find(x => x.code === code), g = S.groups.find(x => x.id == el.value);
-      const was = S.groups.find(x => x.name === p.group_name);
-      p.group_name = g.name; p.is_deleted = g.is_deleted;
-      // moving into or out of a single-line group changes its ALL line
-      if (g.single_line || was?.single_line) await q(sb.rpc('refresh_combined_lines'));
+      // moving a product changes ALL lines and takes it out of any combined line, so rebuild combined lines and reload
+      await q(sb.rpc('refresh_combined_lines'));
       status(`${code} moved to ${g.name}.`, true);
-      renderProducts();
+      await productsChanged();
     } else {
       const v = el.value === '' ? null : +el.value;
       await q(sb.from('product').update({ std_cost: v }).eq('code', code));

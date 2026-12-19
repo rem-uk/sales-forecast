@@ -50,7 +50,7 @@
   </section>
 
   <section id="v-products" hidden>
-    <p class="note">Table: <code>product</code> joined to <code>product_group</code>. Price comes from the price list in force today (<code>price_on</code>). Margin % = (price − std cost) ÷ price. Products in a group with <code>is_deleted</code> ticked keep their history but are never forecast.</p>
+    <p class="note">Table: <code>product</code> joined to <code>product_group</code>. Price comes from the price list in force today (<code>price_on</code>). Margin % = (price − std cost) ÷ price. Products in a group with <code>is_deleted</code> ticked keep their history but are never forecast. <b>Combine:</b> tick two or more products in the same group and click Combine to forecast them as one line in that group (<code>combine_products()</code>); <b>Split</b> undoes it (<code>split_combined()</code>).</p>
     <div class="bar">
       <input type="search" id="q" placeholder="Search code, description or group" aria-label="Search">
       <select id="fGroup" aria-label="Group"></select>
@@ -59,9 +59,10 @@
         <option value="deleted">Deleted (history only)</option>
         <option value="all">All</option>
       </select>
+      <button type="button" id="pCombine" disabled>Combine selected into one line</button>
     </div>
     <div class="panel scroll"><table id="tProducts">
-      <thead><tr><th>Code</th><th>Description</th><th>Group</th><th class="n">Std cost</th><th class="n">Price today</th><th class="n">Margin %</th><th></th></tr></thead>
+      <thead><tr><th class="c"></th><th>Code</th><th>Description</th><th>Group</th><th class="n">Std cost</th><th class="n">Price today</th><th class="n">Margin %</th><th></th></tr></thead>
       <tbody></tbody>
     </table></div>
     <p class="note" id="pCount"></p>

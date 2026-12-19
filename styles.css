@@ -88,3 +88,5 @@ label.chk input{min-height:0}
 #tGroups .gname{width:min(40ch,100%);text-align:left}
 #tGroups td.c,#tGroups th.c{text-align:center}
 #tGroups input[type=checkbox]{min-height:0;width:auto}
+#tProducts td.c input{min-height:0;width:auto}
+button.sm{min-height:0;padding:1px 8px;font-size:12px;margin-left:4px}

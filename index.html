@@ -6,7 +6,7 @@
 <title>REM Sales Forecast</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=11">
+<link rel="stylesheet" href="styles.css?v=12">
 </head>
 <body>
 <header><div class="wrap">
@@ -57,10 +57,11 @@
         <option value="deleted">Deleted (history only)</option>
         <option value="all">All</option>
       </select>
+      <select id="pMoveTo" aria-label="Move selected to group" disabled><option value="">Move selected to group…</option></select>
       <button type="button" id="pCombine" disabled>Combine selected into one line</button>
     </div>
     <div class="panel scroll"><table id="tProducts">
-      <thead><tr><th class="c"></th><th>Code</th><th>Description</th><th>Group</th><th class="n">Std cost</th><th class="n">Price today</th><th class="n">Margin %</th><th></th></tr></thead>
+      <thead><tr><th class="c"><input type="checkbox" id="pSelAll" aria-label="Select all shown"></th><th>Code</th><th>Description</th><th>Group</th><th class="n">Std cost</th><th class="n">Price today</th><th class="n">Margin %</th><th></th></tr></thead>
       <tbody></tbody>
     </table></div>
     <p class="note" id="pCount"></p>
@@ -128,6 +129,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
-<script type="module" src="app.js?v=11"></script>
+<script type="module" src="app.js?v=12"></script>
 </body>
 </html>

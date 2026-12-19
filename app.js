@@ -14,12 +14,11 @@ const MN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct'
 const mLabel = m => MN[+m.slice(5, 7) - 1] + ' ' + m.slice(2, 4);
 const fy = m => { const y = +m.slice(0, 4), mo = +m.slice(5, 7); const s = mo >= 4 ? y : y - 1; return 'FY' + String(s).slice(2) + '/' + String(s + 1).slice(2); };
 const fmtD = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-// Messages bar: confirmations (ok) clear themselves after 4 seconds; errors stay until the next action.
-let statusTimer;
+// Messages bar: shown only for errors and warnings. Confirmations (ok = true) are not shown; they just clear the bar.
 const status = (t, ok) => {
-  const s = $('#status'); clearTimeout(statusTimer);
-  s.textContent = t || ''; s.hidden = !t; s.style.borderColor = ok ? 'var(--ink)' : '';
-  if (t && ok) statusTimer = setTimeout(() => { s.hidden = true; }, 4000);
+  const s = $('#status');
+  if (ok) t = '';
+  s.textContent = t || ''; s.hidden = !t;
 };
 function fail(e) { console.error(e); status('Error: ' + (e?.message || e)); }
 async function q(p) { const { data, error } = await p; if (error) throw error; return data; }
@@ -93,9 +92,12 @@ async function loadGroups() {
   S.groups = (await q(sb.from('product_group').select('id,name,is_deleted,single_line,sort_order,product(count)').order('name')))
     .map(g => ({ ...g, n: Math.max(0, (g.product?.[0]?.count ?? 0) - (g.single_line ? 1 : 0)) }))
     .sort((a, b) => rankOf(a) - rankOf(b) || a.name.localeCompare(b.name));
-  const opts = '<option value="">All groups</option>' + S.groups.filter(g => g.n > 0).map(g => `<option value="${g.id}">${esc(g.name)}</option>`).join('');
-  $('#fGroup').innerHTML = opts;
-  $('#fcGroup').innerHTML = opts;
+  // Rebuild the group filters but keep whatever is selected (a selected group stays listed even once it is empty).
+  for (const id of ['#fGroup', '#fcGroup']) {
+    const el = $(id), keep = el.value;
+    el.innerHTML = '<option value="">All groups</option>' + S.groups.filter(g => g.n > 0 || String(g.id) === keep).map(g => `<option value="${g.id}">${esc(g.name)}</option>`).join('');
+    el.value = S.groups.some(g => String(g.id) === keep) ? keep : '';
+  }
 }
 async function loadProductBase() {
   if (!S.groups.length) await loadGroups();
@@ -174,14 +176,34 @@ function renderProducts() {
     <td class="n">${gbp(p.current_price, 0)}</td><td class="n" data-margin="${esc(p.code)}">${pct(marginPct(p))}</td>
     <td>${p.is_group_total ? '<span class="tag">group total</span>' : ''}${p.is_combined ? '<span class="tag">combined line</span>' : ''}${custom(p) ? ` <button type="button" class="sm" data-split="${esc(p.code)}">Split</button>` : ''}${p.rolled_up ? `<span class="tag">in ${p.combine_into ? esc(p.combine_into) : 'ALL line'}</span>` : ''}</td></tr>`).join('');
   $('#pCount').textContent = `${list.length} of ${S.products.length} products shown.`;
+  $('#pMoveTo').innerHTML = '<option value="">Move selected to group…</option>' + S.groups.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('');
+  const shown = new Set(list.map(p => p.code)); for (const c of [...S.sel]) if (!shown.has(c)) S.sel.delete(c); // only products on screen stay ticked
+  const boxes = [...document.querySelectorAll('#tProducts tbody input[data-sel]')];
+  $('#pSelAll').checked = boxes.length > 0 && boxes.every(b => b.checked);
   selUpdate();
 }
 S.sel = new Set(); // products ticked for Combine
 function selUpdate() {
+  $('#pMoveTo').disabled = !S.sel.size;
+  $('#pMoveTo').options[0].text = S.sel.size ? `Move ${S.sel.size} selected to group…` : 'Move selected to group…';
   $('#pCombine').disabled = S.sel.size < 2;
   $('#pCombine').textContent = S.sel.size ? `Combine ${S.sel.size} selected into one line` : 'Combine selected into one line';
 }
 const productsChanged = async () => { S.sel.clear(); S.loaded = { products: true }; S.lines = null; S.groups = []; await loadProductBase(); renderProducts(); };
+// Tick or untick every product currently shown
+$('#pSelAll').addEventListener('change', e => {
+  for (const b of document.querySelectorAll('#tProducts tbody input[data-sel]')) { b.checked = e.target.checked; e.target.checked ? S.sel.add(b.dataset.sel) : S.sel.delete(b.dataset.sel); }
+  selUpdate();
+});
+// Move every ticked product to the chosen group in one go
+$('#pMoveTo').addEventListener('change', async e => {
+  const gid = +e.target.value, codes = [...S.sel]; if (!gid || !codes.length) return;
+  try {
+    await q(sb.from('product').update({ group_id: gid }).in('code', codes));
+    await q(sb.rpc('refresh_combined_lines'));
+    await productsChanged();
+  } catch (err) { fail(err); await productsChanged(); }
+});
 $('#pCombine').addEventListener('click', () => {
   const codes = [...S.sel], first = S.products.find(p => p.code === codes[0]);
   dialog('Combine into one line', `

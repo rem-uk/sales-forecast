@@ -14,12 +14,11 @@ const MN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct'
 const mLabel = m => MN[+m.slice(5, 7) - 1] + ' ' + m.slice(2, 4);
 const fy = m => { const y = +m.slice(0, 4), mo = +m.slice(5, 7); const s = mo >= 4 ? y : y - 1; return 'FY' + String(s).slice(2) + '/' + String(s + 1).slice(2); };
 const fmtD = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-// Messages bar: confirmations (ok) clear themselves after 4 seconds; errors stay until the next action.
-let statusTimer;
+// Messages bar: shown only for errors and warnings. Confirmations (ok = true) are not shown; they just clear the bar.
 const status = (t, ok) => {
-  const s = $('#status'); clearTimeout(statusTimer);
-  s.textContent = t || ''; s.hidden = !t; s.style.borderColor = ok ? 'var(--ink)' : '';
-  if (t && ok) statusTimer = setTimeout(() => { s.hidden = true; }, 4000);
+  const s = $('#status');
+  if (ok) t = '';
+  s.textContent = t || ''; s.hidden = !t;
 };
 function fail(e) { console.error(e); status('Error: ' + (e?.message || e)); }
 async function q(p) { const { data, error } = await p; if (error) throw error; return data; }

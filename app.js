@@ -229,7 +229,7 @@ const marginPct = p => p.avg_sp > 0 && p.std_cost != null ? (p.avg_sp - p.std_co
 // Trend (view v_trend): gradient of the best-fit line through the last 12 monthly unit figures, as % of an average month.
 // Bands are highlighted: 3–6%, 6–9%, 9%+ up in green; the same bands down in red.
 const trendBand = t => t == null ? '' : (t >= 0 ? 'up' : 'dn') + (Math.abs(t) >= 9 ? 3 : Math.abs(t) >= 6 ? 2 : Math.abs(t) >= 3 ? 1 : 0);
-const trendCell = t => t == null ? '<td class="n"></td>' : `<td class="n trend ${trendBand(+t)}" title="Best-fit line gradient: % of an average month, per month">${+t > 0 ? '+' : ''}${(+t).toFixed(1)}%</td>`;
+const trendCell = t => t == null ? '<td class="n"></td>' : `<td class="n trend ${trendBand(+t)}" title="Seasonally adjusted best-fit line gradient: % of an average month, per month">${+t > 0 ? '+' : ''}${(+t).toFixed(1)}%</td>`;
 function renderProducts() {
   const g = $('#fGroup').value, st = $('#fStatus').value, s = $('#q').value.trim().toLowerCase();
   const gname = g ? S.groups.find(x => x.id == g)?.name : null;

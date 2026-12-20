@@ -447,7 +447,7 @@ async function loadLines() {
   const [lines] = await Promise.all([
     id ? fetchAll(() => sb.from('forecast_line').select('product_code,month,suggested_units,units').eq('forecast_id', id).order('product_code').order('month')) : [],
     S.products.length ? null : loadProductBase(),
-    S.actuals ? null : fetchAll(() => sb.from('sales_actual').select('product_code,month,units').order('product_code').order('month')).then(a => { S.actuals = a; })
+    S.actuals ? null : fetchAll(() => sb.from('v_actual').select('product_code,month,units,sp').order('product_code').order('month')).then(a => { S.actuals = a; })
   ]);
   S.lines = lines;
   renderForecast();
@@ -459,9 +459,10 @@ const winMonths = k => Array.from({ length: 12 }, (_, i) => addMonths('2025-04',
 // Sort order of groups on the forecast and chart: normal groups, then single-line (ALL) groups, then deleted groups.
 const groupRank = name => { const i = S.groups.findIndex(x => x.name === name); return i < 0 ? 1e6 : i; }; // position in S.groups
 const byGroup = (ga, gb) => groupRank(ga) - groupRank(gb) || (ga || '').localeCompare(gb || '');
-// Value £: actual months use actual units × Avg SP (12-month sales ÷ units in the latest report);
-// forecast months use forecast units × today's price list price.
-const actPrice = p => p?.avg_sp == null ? null : +p.avg_sp;
+// Value £: an actual month uses its units × the Avg SP of the first report that covered that month
+// (view v_actual.sp), so past values don't move when newer reports load; if that is missing, the latest Avg SP.
+// Forecast months use forecast units × today's price list price.
+const actPrice = (p, sp) => sp != null ? +sp : p?.avg_sp == null ? null : +p.avg_sp;
 const fcPrice = p => p?.current_price == null ? null : +p.current_price;
 function renderForecast() {
   if (S.winStart == null) {
@@ -479,20 +480,20 @@ function renderForecast() {
     if (p?.is_group_total || p?.rolled_up) return null; // rolled_up products are carried by their group's ALL line
     if (gname && p?.group_name !== gname) return null;
     if (s && !(code + ' ' + (p?.description || '')).toLowerCase().includes(s)) return null;
-    if (!rows.has(code)) rows.set(code, { p, code, a: {}, f: {} });
+    if (!rows.has(code)) rows.set(code, { p, code, a: {}, sp: {}, f: {} });
     return rows.get(code);
   };
   // A month is an actual month for every product once any report covers it (up to the latest month with actuals);
   // a product with no actual row in such a month counts as 0 sold, and its forecast for that month is ignored.
   const lastAct = (S.actuals || []).reduce((mx, a) => a.month.slice(0, 7) > mx ? a.month.slice(0, 7) : mx, '');
   const isAct = m => m <= lastAct;
-  for (const a of S.actuals || []) { const m = a.month.slice(0, 7); if (inYear.has(m)) { const r = row(a.product_code); if (r) r.a[m] = +a.units || 0; } }
+  for (const a of S.actuals || []) { const m = a.month.slice(0, 7); if (inYear.has(m)) { const r = row(a.product_code); if (r) { r.a[m] = +a.units || 0; r.sp[m] = a.sp; } } }
   for (const l of S.lines || []) { const m = l.month.slice(0, 7); if (inYear.has(m)) { const r = row(l.product_code); if (r) r.f[m] = l; } }
   // Denominator for the % view: total sales value of ALL products in each month (ignores the group and search filters),
   // using the same rule as the cells: actual units × Avg SP if the month has actuals, otherwise forecast units × today's price.
   const tot = {}, hasAct = {};
   const ok = code => { const p = pmap.get(code); return p && !p.is_group_total && !p.rolled_up ? p : null; };
-  for (const x of S.actuals || []) { const m = x.month.slice(0, 7), p = inYear.has(m) && ok(x.product_code); if (!p) continue; (hasAct[x.product_code] ||= {})[m] = 1; if (actPrice(p) != null) tot[m] = (tot[m] || 0) + (+x.units || 0) * actPrice(p); }
+  for (const x of S.actuals || []) { const m = x.month.slice(0, 7), p = inYear.has(m) && ok(x.product_code); if (!p) continue; (hasAct[x.product_code] ||= {})[m] = 1; if (actPrice(p, x.sp) != null) tot[m] = (tot[m] || 0) + (+x.units || 0) * actPrice(p, x.sp); }
   for (const l of S.lines || []) { const m = l.month.slice(0, 7), p = inYear.has(m) && ok(l.product_code); if (!p || isAct(m) || hasAct[l.product_code]?.[m] || fcPrice(p) == null) continue; tot[m] = (tot[m] || 0) + (+l.units || 0) * fcPrice(p); }
   S.fcDenom = months.map(m => tot[m] || 0); S.fcDenom.push(S.fcDenom.reduce((x, y) => x + y, 0));
   // Group order always comes first; within a group, sort by S.fcSort (code or description), dir 1 = A–Z, -1 = Z–A.
@@ -502,12 +503,12 @@ function renderForecast() {
   $('#tFc thead').innerHTML = `<tr><th>Group</th><th class="sort" data-sort="code" title="Sort by code within each group">Code${arrow('code')}</th><th class="sort" data-sort="desc" title="Sort by description within each group">Description${arrow('desc')}</th>` + months.map(m => `<th class="n">${mLabel(m)}</th>`).join('') + `<th class="n fy">${totLbl}</th></tr>`;
   // Each month cell carries data-v (the figure shown, units or £) so subtotals and totals can be summed from the table.
   const body = [];
-  sorted.forEach(({ p, code, a, f }, i) => {
+  sorted.forEach(({ p, code, a, sp, f }, i) => {
     const grp = p?.group_name || '';
-    const aPrice = actPrice(p), fPrice = fcPrice(p);
+    const fPrice = fcPrice(p);
     const fig = (u, price) => val ? (price == null ? null : u * price) : u;
     const cells = months.map(m => {
-      if (m in a || isAct(m)) { const v = fig(a[m] || 0, aPrice); return v == null ? '<td></td>' : `<td class="n act" data-v="${v}">${num(v)}</td>`; }
+      if (m in a || isAct(m)) { const v = fig(a[m] || 0, actPrice(p, sp[m])); return v == null ? '<td></td>' : `<td class="n act" data-v="${v}">${num(v)}</td>`; }
       const l = f[m]; if (!l) return '<td></td>';
       const chg = Math.abs((+l.units) - (+l.suggested_units)) > 0.001;
       if (mode !== 'units') { const v = fig(+l.units || 0, fPrice); return v == null ? '<td></td>' : `<td class="n fcv${chg ? ' chg' : ''}" data-v="${v}" title="Forecast ${num(l.units)} units">${num(v)}</td>`; }
@@ -600,7 +601,7 @@ async function loadChartLines() {
   const [lines] = await Promise.all([
     id ? (id === +$('#fcSel').value && S.lines?.length ? S.lines : fetchAll(() => sb.from('forecast_line').select('product_code,month,suggested_units,units').eq('forecast_id', id).order('product_code').order('month'))) : [],
     S.products.length ? null : loadProductBase(),
-    S.actuals ? null : fetchAll(() => sb.from('sales_actual').select('product_code,month,units').order('product_code').order('month')).then(a => { S.actuals = a; })
+    S.actuals ? null : fetchAll(() => sb.from('v_actual').select('product_code,month,units,sp').order('product_code').order('month')).then(a => { S.actuals = a; })
   ]);
   S.chLines = lines;
   renderChart();
@@ -608,13 +609,13 @@ async function loadChartLines() {
 function renderChart() {
   const pmap = new Map(S.products.map(p => [p.code, p]));
   const val = {}, monthsSet = new Set(), fcMonths = new Set(), actMonths = new Set();
-  const add = (code, ym, units, isFc) => {
+  const add = (code, ym, units, isFc, sp) => {
     const p = pmap.get(code); if (!p || p.is_group_total || p.rolled_up) return;
     monthsSet.add(ym); (isFc ? fcMonths : actMonths).add(ym);
-    const price = isFc ? fcPrice(p) : actPrice(p); if (price == null) return;
+    const price = isFc ? fcPrice(p) : actPrice(p, sp); if (price == null) return;
     const g = p.group_name; (val[g] ||= {}); val[g][ym] = (val[g][ym] || 0) + units * price;
   };
-  for (const a of S.actuals || []) add(a.product_code, a.month.slice(0, 7), +a.units || 0, false);
+  for (const a of S.actuals || []) add(a.product_code, a.month.slice(0, 7), +a.units || 0, false, a.sp);
   for (const l of S.chLines || []) { const ym = l.month.slice(0, 7); if (!actMonths.has(ym)) add(l.product_code, ym, +l.units || 0, true); }
   const months = [...monthsSet].sort();
   const groups = Object.keys(val).sort(byGroup);

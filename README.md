@@ -46,9 +46,10 @@ Users sign in with a link emailed by Supabase. Row level security only lets sign
 | `fin_year(date)` | Financial year, April to March, e.g. `FY26/27`. |
 | `v_product` | Each product with group, today's price, last 12 months' units and `avg_sp`. |
 | `v_trend` | Unit trend per product, seasonally adjusted: each month's units ÷ seasonal index (share_pct ÷ 8.33), then `regr_slope` (least-squares gradient) of the last 12 adjusted figures (missing month = 0) ÷ average adjusted month × 100 = `trend_pct` (% of an average month, per month). Blank under 12 units a year. With one year of history this is movement relative to the whole business. Shown on Products as Trend (3/6/9% bands). |
+| `v_actual` | Each actual month (`sales_actual`) with `sp` = Avg SP (sales ÷ units) of the **first** report whose 12 months include that month. The Forecast and Chart value actual months with it, so past values stay fixed when newer reports load. |
 | `v_avg_sp` | Average selling price per product: 12-month sales £ ÷ units in the latest report (a combined line uses the total of its members). |
 | `v_forecast_value` | Each forecast line with price in force that month, sales value = units × price, margin = units × (price − std cost). |
-| Forecast screen, Value £ | Actual months = actual units × `avg_sp`; forecast months = forecast units × today's price. The Chart uses the same rule. |
+| Forecast screen, Value £ | Actual months = actual units × `v_actual.sp` (first report's Avg SP for that month); forecast months = forecast units × today's price. The Chart uses the same rule. |
 | `v_forecast_summary` | `v_forecast_value` totalled by forecast, financial year and group. |
 
 ## Files

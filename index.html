@@ -6,7 +6,7 @@
 <title>REM Sales Forecast</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=23">
+<link rel="stylesheet" href="styles.css?v=24">
 </head>
 <body>
 <header><div class="wrap">
@@ -61,7 +61,7 @@
       <button type="button" id="pCombine" disabled>Combine selected into one line</button>
     </div>
     <div class="panel scroll"><table id="tProducts">
-      <thead><tr><th class="c"><input type="checkbox" id="pSelAll" aria-label="Select all shown"></th><th class="sort" data-lsort="code">Code<span class="arr"></span></th><th class="sort" data-lsort="desc">Description<span class="arr"></span></th><th class="sort" data-lsort="group">Group<span class="arr"></span></th><th class="n">Std cost</th><th class="n" title="12-month sales ÷ units in the latest report">Avg SP</th><th class="n sort" data-lsort="margin" title="(Avg SP − Std cost) ÷ Avg SP">Margin %<span class="arr"></span></th><th></th></tr></thead>
+      <thead><tr><th class="c"><input type="checkbox" id="pSelAll" aria-label="Select all shown"></th><th class="sort" data-lsort="code">Code<span class="arr"></span></th><th class="sort" data-lsort="desc">Description<span class="arr"></span></th><th class="sort" data-lsort="group">Group<span class="arr"></span></th><th class="n">Std cost</th><th class="n" title="12-month sales ÷ units in the latest report">Avg SP</th><th class="n sort" data-lsort="margin" title="(Avg SP − Std cost) ÷ Avg SP">Margin %<span class="arr"></span></th><th class="n sort" data-lsort="trend" title="Units in the last 6 months vs what the 12-month level and seasonality predict. Highlighted at 3%, 6% and 9%, up (green) and down (red). Blank under 12 units a year.">Trend<span class="arr"></span></th><th></th></tr></thead>
       <tbody></tbody>
     </table></div>
     <p class="note" id="pCount"></p>
@@ -136,6 +136,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
-<script type="module" src="app.js?v=23"></script>
+<script type="module" src="app.js?v=24"></script>
 </body>
 </html>

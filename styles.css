@@ -109,3 +109,8 @@ td.trend.dn1{background:light-dark(#fbe5e1,#43231d)}td.trend.dn2{background:ligh
 /* Products: Description is a fixed 45 characters wide and the table only as wide as its columns */
 #tProducts{width:auto}
 #tProducts input.desc{width:45ch;min-width:0}
+/* Groups and Price lists: like Products, tables only as wide as their columns */
+#tGroups,#tCats,#tPrices{width:auto}
+#tGroups th,#tGroups td,#tCats th,#tCats td,#tPrices th,#tPrices td{white-space:nowrap}
+#tGroups .gname,#tCats .gname{width:32ch}
+#tPrices td.pdesc{max-width:45ch;overflow:hidden;text-overflow:ellipsis}

@@ -377,7 +377,7 @@ function renderPrices() {
   $('#plInfo').textContent = L ? `${priced} active products priced${missing ? ` (${missing} without a price)` : ''}. ${L.notes || ''}` : 'Create a price list to start.';
   $('#tPrices tbody').innerHTML = L ? sortProducts(list, 'tPrices').map(p => {
     const v = S.items.get(p.code); const m = v && p.std_cost != null ? (v - p.std_cost) / v * 100 : null;
-    return `<tr><td>${esc(p.group_name)}</td><td>${esc(p.code)}</td><td>${esc(p.description)}</td>
+    return `<tr><td>${esc(p.group_name)}</td><td>${esc(p.code)}</td><td class="pdesc" title="${esc(p.description)}">${esc(p.description)}</td>
       <td class="n"><input type="number" step="0.01" data-code="${esc(p.code)}" value="${v == null ? '' : v.toFixed(2)}" aria-label="Price for ${esc(p.code)}"></td>
       <td class="n">${gbp(p.std_cost, 2)}</td><td class="n">${pct(m)}</td></tr>`;
   }).join('') : '';

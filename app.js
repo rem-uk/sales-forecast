@@ -108,7 +108,7 @@ async function loadGroups() {
 }
 async function loadProductBase() {
   if (!S.groups.length) await loadGroups();
-  S.products = await fetchAll(() => sb.from('v_product').select('code,description,group_name,is_deleted,std_cost,current_price,avg_sp,units_last_12m,is_group_total,is_combined,rolled_up,combine_into').order('group_name').order('code'));
+  S.products = await fetchAll(() => sb.from('v_product').select('code,description,group_name,is_deleted,std_cost,current_price,avg_sp,trend_pct,units_last_12m,is_group_total,is_combined,rolled_up,combine_into').order('group_name').order('code'));
 }
 
 /* ---------- sorting product lists (Products and Price lists pages) ---------- */
@@ -117,9 +117,10 @@ const listSort = { tProducts: { by: 'group', dir: 1 }, tPrices: { by: 'group', d
 function sortProducts(list, tableId) {
   const st = listSort[tableId], cmp = (a, b) => (a || '').localeCompare(b || '', 'en-GB', { numeric: true });
   const key = { code: p => p.code, desc: p => p.description };
-  const byMargin = (x, y) => { const a = marginPct(x), b = marginPct(y); // no margin always sorts last
+  const num = { margin: marginPct, trend: p => p.trend_pct == null ? null : +p.trend_pct };
+  const byMargin = (x, y) => { const a = num[st.by](x), b = num[st.by](y); // blanks always sort last
     return a == null || b == null ? (a == null) - (b == null) : st.dir * (a - b) || cmp(x.code, y.code); };
-  const out = [...list].sort((x, y) => st.by === 'margin' ? byMargin(x, y) : st.dir * (st.by === 'group' ? (groupRank(x.group_name) - groupRank(y.group_name) || cmp(x.group_name, y.group_name) || cmp(x.code, y.code)) : cmp(key[st.by](x), key[st.by](y)) || cmp(x.code, y.code)));
+  const out = [...list].sort((x, y) => num[st.by] ? byMargin(x, y) : st.dir * (st.by === 'group' ? (groupRank(x.group_name) - groupRank(y.group_name) || cmp(x.group_name, y.group_name) || cmp(x.code, y.code)) : cmp(key[st.by](x), key[st.by](y)) || cmp(x.code, y.code)));
   for (const th of document.querySelectorAll(`#${tableId} th[data-lsort]`))
     th.querySelector('.arr').textContent = th.dataset.lsort === st.by ? (st.dir > 0 ? ' ▲' : ' ▼') : '';
   return out;
@@ -225,6 +226,10 @@ async function loadProducts() {
   renderProducts();
 }
 const marginPct = p => p.avg_sp > 0 && p.std_cost != null ? (p.avg_sp - p.std_cost) / p.avg_sp * 100 : null; // margin on the 12-month Avg SP
+// Trend (view v_trend): last 6 months' units against what the 12-month level and seasonality predict.
+// Bands are highlighted: 3–6%, 6–9%, 9%+ up in green; the same bands down in red.
+const trendBand = t => t == null ? '' : (t >= 0 ? 'up' : 'dn') + (Math.abs(t) >= 9 ? 3 : Math.abs(t) >= 6 ? 2 : Math.abs(t) >= 3 ? 1 : 0);
+const trendCell = t => t == null ? '<td class="n"></td>' : `<td class="n trend ${trendBand(+t)}" title="Last 6 months vs expected (seasonally adjusted)">${+t > 0 ? '+' : ''}${(+t).toFixed(1)}%</td>`;
 function renderProducts() {
   const g = $('#fGroup').value, st = $('#fStatus').value, s = $('#q').value.trim().toLowerCase();
   const gname = g ? S.groups.find(x => x.id == g)?.name : null;
@@ -237,7 +242,7 @@ function renderProducts() {
     <td class="code" title="${esc(p.code)}">${esc(p.code)}</td><td><input class="desc" data-code="${esc(p.code)}" data-f="desc" maxlength="200" value="${esc(p.description || '')}" title="${esc(p.description || '')}" aria-label="Description for ${esc(p.code)}"></td>
     <td><select data-code="${esc(p.code)}" data-f="group"${p.is_combined ? ' disabled title="A combined line stays in its group"' : ''} aria-label="Group for ${esc(p.code)}">${gOpts(p.group_name)}</select></td>
     <td class="n"><input data-code="${esc(p.code)}" data-f="cost" type="number" step="0.01" value="${p.std_cost == null ? '' : (+p.std_cost).toFixed(2)}" aria-label="Std cost for ${esc(p.code)}"></td>
-    <td class="n" title="12-month sales ÷ units in the latest report">${gbp(p.avg_sp, 0)}</td><td class="n" data-margin="${esc(p.code)}">${pct(marginPct(p))}</td>
+    <td class="n" title="12-month sales ÷ units in the latest report">${gbp(p.avg_sp, 0)}</td><td class="n" data-margin="${esc(p.code)}">${pct(marginPct(p))}</td>${trendCell(p.trend_pct)}
     <td>${p.is_group_total ? '<span class="tag">group total</span>' : ''}${p.is_combined ? '<span class="tag">combined line</span>' : ''}${custom(p) ? ` <button type="button" class="sm" data-split="${esc(p.code)}">Split</button>` : ''}${p.rolled_up ? `<span class="tag">in ${p.combine_into ? esc(p.combine_into) : 'ALL line'}</span>` : ''}</td></tr>`).join('');
   $('#pCount').textContent = `${list.length} of ${S.products.length} products shown.`;
   $('#pMoveTo').innerHTML = '<option value="">Move selected to group…</option>' + S.groups.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('');

@@ -96,3 +96,4 @@ th.sort{cursor:pointer;user-select:none;text-decoration:underline dotted}
 #tProducts td.code,#tProducts th[data-lsort=code]{width:1%;white-space:nowrap;max-width:14ch;overflow:hidden;text-overflow:ellipsis}
 #tSeason td:nth-child(-n+2),#tSeason th:nth-child(-n+2){width:1%;white-space:nowrap;padding-right:1.5em}
 #tSeason input{width:5em}
+#tGroups input.gord{width:5em}

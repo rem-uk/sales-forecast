@@ -658,11 +658,12 @@ function renderChart() {
   // Table view: every group, subtotal per month, grand total
   $('#tCh thead').innerHTML = '<tr><th>Group</th>' + months.map(m => `<th class="n${isFc(m) ? ' fcm' : ''}">${mLabel(m)}</th>`).join('') + '</tr>';
   // Green heat map across every group-month value in the table: palest at the lowest value, darkest at the highest.
-  // The grand total row is left unshaded (it would always be darkest).
-  const all = groups.flatMap(g => months.map(m => val[g][m] || 0)).filter(v => v > 0), lo = Math.min(...all), hi = Math.max(...all);
+  // The grand total row and deleted groups (e.g. Discontinued) are left unshaded and out of the scale.
+  const live = g => !S.groups.find(x => x.name === g)?.is_deleted;
+  const all = groups.filter(live).flatMap(g => months.map(m => val[g][m] || 0)).filter(v => v > 0), lo = Math.min(...all), hi = Math.max(...all);
   const shade = v => v > 0 ? ` style="background:rgba(22,140,70,${(0.06 + (hi > lo ? (v - lo) / (hi - lo) : 1) * 0.6).toFixed(2)})"` : '';
   const cell = (m, v, h) => `<td class="n${isFc(m) ? ' fcm' : ''}"${h ? shade(v) : ''}>${v ? num(v) : ''}</td>`;
-  $('#tCh tbody').innerHTML = groups.map(g => `<tr><td class="one">${esc(g)}</td>` + months.map(m => cell(m, val[g][m] || 0, true)).join('') + '</tr>').join('');
+  $('#tCh tbody').innerHTML = groups.map(g => `<tr><td class="one">${esc(g)}</td>` + months.map(m => cell(m, val[g][m] || 0, live(g))).join('') + '</tr>').join('');
   $('#tCh tfoot').innerHTML = '<tr><td>Grand total</td>' + months.map(m => cell(m, groups.reduce((t, g) => t + (val[g][m] || 0), 0), false)).join('') + '</tr>';
 }
 $('#chFc').addEventListener('change', () => loadChartLines().catch(fail));

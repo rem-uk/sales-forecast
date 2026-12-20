@@ -45,7 +45,7 @@ Users sign in with a link emailed by Supabase. Row level security only lets sign
 | `start_report(...)`, `load_report_rows(...)` | Load a PGSA report. Product codes not seen before go into the group **NEW** (listed first), to be moved to their proper group on the Products page; the report's own group name is kept on `sales_report_line.group_name`. No groups are created. Existing products keep their group and description, only standard cost is refreshed. |
 | `fin_year(date)` | Financial year, April to March, e.g. `FY26/27`. |
 | `v_product` | Each product with group, today's price, last 12 months' units and `avg_sp`. |
-| `v_trend` | Unit trend per product, seasonally adjusted: expected last-6-months units = 12-month units × seasonality share of those 6 months; `trend_pct` = actual ÷ expected − 1. Blank under 12 units a year. Shown on Products as Trend (3/6/9% bands highlighted up and down). |
+| `v_trend` | Unit trend per product: `regr_slope` (least-squares gradient) of the last 12 monthly unit figures (missing month = 0), ÷ average monthly units × 100 = `trend_pct` (% of an average month, per month). Blank under 12 units a year. Shown on Products as Trend (3/6/9% bands highlighted up and down). |
 | `v_avg_sp` | Average selling price per product: 12-month sales £ ÷ units in the latest report (a combined line uses the total of its members). |
 | `v_forecast_value` | Each forecast line with price in force that month, sales value = units × price, margin = units × (price − std cost). |
 | Forecast screen, Value £ | Actual months = actual units × `avg_sp`; forecast months = forecast units × today's price. The Chart uses the same rule. |

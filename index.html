@@ -6,7 +6,7 @@
 <title>REM Sales Forecast</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=21">
+<link rel="stylesheet" href="styles.css?v=22">
 </head>
 <body>
 <header><div class="wrap">
@@ -70,7 +70,7 @@
   <section id="v-groups" hidden>
     <div class="bar"><button id="gNew" class="pri" type="button">New group</button></div>
     <div class="panel scroll"><table id="tGroups">
-      <thead><tr><th>Group</th><th class="n">Products</th><th class="c">One line</th><th class="c">Deleted</th><th></th></tr></thead>
+      <thead><tr><th>Group</th><th class="n" title="Groups are listed by this number on every page (lowest first). NEW always comes first and deleted groups last.">Order</th><th class="n">Products</th><th class="c">One line</th><th class="c">Deleted</th><th></th></tr></thead>
       <tbody></tbody>
     </table></div>
     <p class="note" id="gCount"></p>
@@ -129,6 +129,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
-<script type="module" src="app.js?v=21"></script>
+<script type="module" src="app.js?v=22"></script>
 </body>
 </html>

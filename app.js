@@ -84,14 +84,16 @@ async function checkAccess() {
 }
 
 /* ---------- shared lookups ---------- */
-// group order everywhere: NEW (codes waiting to be allocated) first, then normal groups, single-line groups, deleted groups
-const rankOf = g => g?.name === 'NEW' ? -1 : g?.is_deleted ? 2 : g?.single_line ? 1 : 0;
+// Group order everywhere: NEW (codes waiting to be allocated) first and deleted groups last; in between, by the
+// Order number set on the Groups page (product_group.sort_order), then single-line groups after normal ones, then name.
+const tierOf = g => g?.name === 'NEW' ? -1 : g?.is_deleted ? 1 : 0;
+const groupCmp = (a, b) => tierOf(a) - tierOf(b) || (a.sort_order || 0) - (b.sort_order || 0) || (a.single_line ? 1 : 0) - (b.single_line ? 1 : 0) || a.name.localeCompare(b.name);
 async function loadGroups() {
   // product(count) counts each group's products, including its ALL line if it is a single-line group; g.n = real products.
   // Every group can be chosen in a product's Group dropdown; the filters only list groups that have products.
   S.groups = (await q(sb.from('product_group').select('id,name,is_deleted,single_line,sort_order,product(count)').order('name')))
     .map(g => ({ ...g, n: Math.max(0, (g.product?.[0]?.count ?? 0) - (g.single_line ? 1 : 0)) }))
-    .sort((a, b) => rankOf(a) - rankOf(b) || a.name.localeCompare(b.name));
+    .sort(groupCmp);
   // Rebuild the group filters but keep whatever is selected (a selected group stays listed even once it is empty).
   for (const id of ['#fGroup', '#fcGroup']) {
     const el = $(id), keep = el.value;
@@ -131,11 +133,12 @@ async function loadGroupsView() { await loadGroups(); renderGroups(); }
 function renderGroups() {
   $('#tGroups tbody').innerHTML = S.groups.map(g => `<tr class="${g.is_deleted ? 'del' : ''}">
     <td><input data-g="${g.id}" data-f="name" value="${esc(g.name)}" aria-label="Name of group ${esc(g.name)}" class="gname"></td>
+    <td class="n"><input type="number" step="1" class="gord" data-g="${g.id}" data-f="sort_order" value="${g.sort_order || 0}" aria-label="Display order of ${esc(g.name)}"></td>
     <td class="n">${g.n}</td>
     <td class="c"><input type="checkbox" data-g="${g.id}" data-f="single_line"${g.single_line ? ' checked' : ''} aria-label="${esc(g.name)} forecast as one line"></td>
     <td class="c"><input type="checkbox" data-g="${g.id}" data-f="is_deleted"${g.is_deleted ? ' checked' : ''} aria-label="${esc(g.name)} deleted"></td>
     <td>${g.n ? '' : `<button type="button" data-g="${g.id}" data-f="del">Delete</button>`}</td></tr>`).join('')
-    || '<tr><td colspan="5" class="note">No groups yet. Use New group to add one.</td></tr>';
+    || '<tr><td colspan="6" class="note">No groups yet. Use New group to add one.</td></tr>';
   $('#gCount').textContent = `${S.groups.length} groups.`;
 }
 // After any group change, other pages reload their data the next time they are opened.
@@ -144,7 +147,10 @@ $('#tGroups').addEventListener('change', async e => {
   const el = e.target.closest('input[data-g]'); if (!el) return;
   const g = S.groups.find(x => x.id == el.dataset.g), f = el.dataset.f;
   try {
-    if (f === 'name') {
+    if (f === 'sort_order') {
+      const v = Math.round(+el.value || 0);
+      await q(sb.from('product_group').update({ sort_order: v }).eq('id', g.id));
+    } else if (f === 'name') {
       const v = el.value.trim();
       if (!v) { el.value = g.name; return; }
       await q(sb.from('product_group').update({ name: v }).eq('id', g.id));
@@ -409,7 +415,7 @@ S.winStart = 0;
 const addMonths = (ym, k) => { const t = +ym.slice(0, 4) * 12 + (+ym.slice(5, 7) - 1) + k; return `${Math.floor(t / 12)}-${String(t % 12 + 1).padStart(2, '0')}`; };
 const winMonths = k => Array.from({ length: 12 }, (_, i) => addMonths('2025-04', k + i));
 // Sort order of groups on the forecast and chart: normal groups, then single-line (ALL) groups, then deleted groups.
-const groupRank = name => rankOf(S.groups.find(x => x.name === name));
+const groupRank = name => { const i = S.groups.findIndex(x => x.name === name); return i < 0 ? 1e6 : i; }; // position in S.groups
 const byGroup = (ga, gb) => groupRank(ga) - groupRank(gb) || (ga || '').localeCompare(gb || '');
 // Value £: actual months use actual units × Avg SP (12-month sales ÷ units in the latest report);
 // forecast months use forecast units × today's price list price.

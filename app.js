@@ -453,7 +453,7 @@ async function loadLines() {
   renderForecast();
 }
 // 12-month window. S.winStart counts months from April 2025 (0 = Apr 2025 to Mar 2026); the arrows move it one month.
-S.winStart = 0;
+S.winStart = null; // set on first show: the window starts at the first month with actual sales (Oct 2025 today)
 const addMonths = (ym, k) => { const t = +ym.slice(0, 4) * 12 + (+ym.slice(5, 7) - 1) + k; return `${Math.floor(t / 12)}-${String(t % 12 + 1).padStart(2, '0')}`; };
 const winMonths = k => Array.from({ length: 12 }, (_, i) => addMonths('2025-04', k + i));
 // Sort order of groups on the forecast and chart: normal groups, then single-line (ALL) groups, then deleted groups.
@@ -464,6 +464,10 @@ const byGroup = (ga, gb) => groupRank(ga) - groupRank(gb) || (ga || '').localeCo
 const actPrice = p => p?.avg_sp == null ? null : +p.avg_sp;
 const fcPrice = p => p?.current_price == null ? null : +p.current_price;
 function renderForecast() {
+  if (S.winStart == null) {
+    const first = (S.actuals || []).reduce((mn, x) => !mn || x.month.slice(0, 7) < mn ? x.month.slice(0, 7) : mn, '');
+    S.winStart = first ? (+first.slice(0, 4) - 2025) * 12 + (+first.slice(5, 7) - 4) : 0;
+  }
   const mode = $('#fcMode').value, months = winMonths(S.winStart), val = mode === 'value' || mode === 'vpct';
   const isFY = months[0].endsWith('-04'), totLbl = isFY ? fy(months[0]) : '12m total';
   $('#fyLbl').textContent = mLabel(months[0]) + ' – ' + mLabel(months[11]) + (isFY ? ' (' + fy(months[0]) + ')' : '');

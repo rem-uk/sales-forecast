@@ -21,6 +21,7 @@ Users sign in with a link emailed by Supabase. Row level security only lets sign
 | Table | What it holds |
 |---|---|
 | `app_user` | Emails allowed to use the forecast (checked by `is_app_user()` in every row level security policy). |
+| `product_category` | The level above groups (Groups page, Categories). `sort_order` = display order. A group joins one via `product_group.category_id`; a category still holding groups cannot be deleted. The Forecast shows a total row per category after its groups; deleted groups are always shown outside their category. `v_product.category_name` shows it per product. |
 | `product_group` | Groups from the PGSA report. `is_deleted` = history only, never forecast. Deleted groups are named `z DELETION - …` so they sort last; their products can never have forecast lines (triggers remove and block them). `single_line` = forecast the whole group as one `ALL <group>` product. `report_name` = the group's old name in the report, when renamed here. `sort_order` = display order set on the Groups page (lowest first; NEW always first, deleted groups always last; ties go by name). |
 | `product` | Product master: code, description, group, standard cost. `is_group_total` marks a line standing for a whole group the report only gives as a total (spares). |
 | `sales_report` / `sales_report_line` | One row per report loaded, and the report's own 12-month units, sales and margin per product. |

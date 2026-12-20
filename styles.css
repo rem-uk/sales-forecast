@@ -93,7 +93,7 @@ button.sm{min-height:0;padding:1px 8px;font-size:12px;margin-left:4px}
 #pSelAll{min-height:0;width:auto}
 th.sort{cursor:pointer;user-select:none;text-decoration:underline dotted}
 #tProducts input.desc{width:100%;min-width:30ch;text-align:left}
-#tProducts td.code,#tProducts th[data-lsort=code]{width:1%;white-space:nowrap;max-width:14ch;overflow:hidden;text-overflow:ellipsis}
+#tProducts td.code,#tProducts th[data-lsort=code]{white-space:nowrap;max-width:14ch;overflow:hidden;text-overflow:ellipsis}
 #tSeason td:nth-child(-n+2),#tSeason th:nth-child(-n+2){width:1%;white-space:nowrap;padding-right:1.5em}
 #tSeason input{width:5em}
 #tGroups input.gord{width:5em}
@@ -102,8 +102,10 @@ th.sort{cursor:pointer;user-select:none;text-decoration:underline dotted}
 .grid tr.csub td{background:light-dark(#d9e8dc,#23352a);font-weight:700;border-bottom:3px solid var(--line)}
 #tCats .gname{width:min(40ch,100%);text-align:left}
 /* Products: every column but Description fits its content, so Std cost sits next to Group */
-#tProducts th,#tProducts td{width:1%;white-space:nowrap}
-#tProducts th:nth-child(3),#tProducts td:nth-child(3){width:auto}
+#tProducts th,#tProducts td{white-space:nowrap}
 td.trend{font-variant-numeric:tabular-nums}
 td.trend.up1{background:light-dark(#e3f4e6,#1f3a26)}td.trend.up2{background:light-dark(#b9e3c1,#2b5a37)}td.trend.up3{background:light-dark(#7fcb8e,#3d7d4c);font-weight:700}
 td.trend.dn1{background:light-dark(#fbe5e1,#43231d)}td.trend.dn2{background:light-dark(#f5bdb3,#6a3026)}td.trend.dn3{background:light-dark(#ec8d7d,#934033);font-weight:700}
+/* Products: Description is a fixed 45 characters wide and the table only as wide as its columns */
+#tProducts{width:auto}
+#tProducts input.desc{width:45ch;min-width:0}

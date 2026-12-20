@@ -32,7 +32,7 @@ async function fetchAll(build) {
 }
 
 /* ---------- state ---------- */
-const S = { groups: [], products: [], lists: [], forecasts: [], season: [] };
+const S = { groups: [], cats: [], products: [], lists: [], forecasts: [], season: [] };
 
 /* ---------- routing ---------- */
 const views = ['forecasts', 'chart', 'products', 'groups', 'prices', 'seasonality', 'load'];
@@ -86,12 +86,17 @@ async function checkAccess() {
 /* ---------- shared lookups ---------- */
 // Group order everywhere: NEW (codes waiting to be allocated) first and deleted groups last; in between, by the
 // Order number set on the Groups page (product_group.sort_order), then single-line groups after normal ones, then name.
+// Groups in a category (product_category, the level above groups) sit together, categories in their own Order;
+// groups with no category come after them. A deleted group is always shown outside its category.
 const tierOf = g => g?.name === 'NEW' ? -1 : g?.is_deleted ? 1 : 0;
-const groupCmp = (a, b) => tierOf(a) - tierOf(b) || (a.sort_order || 0) - (b.sort_order || 0) || (a.single_line ? 1 : 0) - (b.single_line ? 1 : 0) || a.name.localeCompare(b.name);
+const catOf = g => g && !g.is_deleted && g.category_id ? S.cats.find(c => c.id === g.category_id) || null : null;
+const catCmp = (a, b) => !a || !b ? (!a) - (!b) : (a.sort_order || 0) - (b.sort_order || 0) || a.name.localeCompare(b.name);
+const groupCmp = (a, b) => tierOf(a) - tierOf(b) || catCmp(catOf(a), catOf(b)) || (a.sort_order || 0) - (b.sort_order || 0) || (a.single_line ? 1 : 0) - (b.single_line ? 1 : 0) || a.name.localeCompare(b.name);
 async function loadGroups() {
   // product(count) counts each group's products, including its ALL line if it is a single-line group; g.n = real products.
   // Every group can be chosen in a product's Group dropdown; the filters only list groups that have products.
-  S.groups = (await q(sb.from('product_group').select('id,name,is_deleted,single_line,sort_order,product(count)').order('name')))
+  S.cats = (await q(sb.from('product_category').select('id,name,sort_order').order('name'))).sort(catCmp);
+  S.groups = (await q(sb.from('product_group').select('id,name,is_deleted,single_line,sort_order,category_id,product(count)').order('name')))
     .map(g => ({ ...g, n: Math.max(0, (g.product?.[0]?.count ?? 0) - (g.single_line ? 1 : 0)) }))
     .sort(groupCmp);
   // Rebuild the group filters but keep whatever is selected (a selected group stays listed even once it is empty).
@@ -131,25 +136,36 @@ for (const [tableId, render] of [['tProducts', () => renderProducts()], ['tPrice
 // Table product_group. Database triggers keep each group's ALL line in step (see README).
 async function loadGroupsView() { await loadGroups(); renderGroups(); }
 function renderGroups() {
+  const used = id => S.groups.filter(g => g.category_id === id).length;
+  $('#tCats tbody').innerHTML = S.cats.map(c => `<tr>
+    <td><input data-c="${c.id}" data-f="name" value="${esc(c.name)}" aria-label="Name of category ${esc(c.name)}" class="gname"></td>
+    <td class="n"><input type="number" step="1" class="gord" data-c="${c.id}" data-f="sort_order" value="${c.sort_order || 0}" aria-label="Display order of ${esc(c.name)}"></td>
+    <td class="n">${used(c.id)}</td>
+    <td>${used(c.id) ? '' : `<button type="button" data-c="${c.id}" data-f="del">Delete</button>`}</td></tr>`).join('')
+    || '<tr><td colspan="4" class="note">No categories yet. Use New category to add one.</td></tr>';
+  const cOpts = id => '<option value="">(none)</option>' + S.cats.map(c => `<option value="${c.id}"${c.id === id ? ' selected' : ''}>${esc(c.name)}</option>`).join('');
   $('#tGroups tbody').innerHTML = S.groups.map(g => `<tr class="${g.is_deleted ? 'del' : ''}">
     <td><input data-g="${g.id}" data-f="name" value="${esc(g.name)}" aria-label="Name of group ${esc(g.name)}" class="gname"></td>
+    <td><select data-g="${g.id}" data-f="category_id" aria-label="Category of ${esc(g.name)}">${cOpts(g.category_id)}</select></td>
     <td class="n"><input type="number" step="1" class="gord" data-g="${g.id}" data-f="sort_order" value="${g.sort_order || 0}" aria-label="Display order of ${esc(g.name)}"></td>
     <td class="n">${g.n}</td>
     <td class="c"><input type="checkbox" data-g="${g.id}" data-f="single_line"${g.single_line ? ' checked' : ''} aria-label="${esc(g.name)} forecast as one line"></td>
     <td class="c"><input type="checkbox" data-g="${g.id}" data-f="is_deleted"${g.is_deleted ? ' checked' : ''} aria-label="${esc(g.name)} deleted"></td>
     <td>${g.n ? '' : `<button type="button" data-g="${g.id}" data-f="del">Delete</button>`}</td></tr>`).join('')
-    || '<tr><td colspan="6" class="note">No groups yet. Use New group to add one.</td></tr>';
+    || '<tr><td colspan="7" class="note">No groups yet. Use New group to add one.</td></tr>';
   $('#gCount').textContent = `${S.groups.length} groups.`;
 }
 // After any group change, other pages reload their data the next time they are opened.
 const groupsChanged = async () => { S.loaded = { groups: true }; S.products = []; S.lines = null; S.actuals = null; await loadGroups(); renderGroups(); };
 $('#tGroups').addEventListener('change', async e => {
-  const el = e.target.closest('input[data-g]'); if (!el) return;
+  const el = e.target.closest('input[data-g],select[data-g]'); if (!el) return;
   const g = S.groups.find(x => x.id == el.dataset.g), f = el.dataset.f;
   try {
     if (f === 'sort_order') {
       const v = Math.round(+el.value || 0);
       await q(sb.from('product_group').update({ sort_order: v }).eq('id', g.id));
+    } else if (f === 'category_id') {
+      await q(sb.from('product_group').update({ category_id: el.value ? +el.value : null }).eq('id', g.id));
     } else if (f === 'name') {
       const v = el.value.trim();
       if (!v) { el.value = g.name; return; }
@@ -173,6 +189,27 @@ $('#tGroups').addEventListener('click', async e => {
   if (!confirm(`Delete the empty group ${g.name}?`)) return;
   try { await q(sb.from('product_group').delete().eq('id', g.id)); status(`${g.name} deleted.`, true); await groupsChanged(); } catch (err) { fail(err); }
 });
+// Categories (table product_category): name, Order, and Delete while no group uses it.
+$('#tCats').addEventListener('change', async e => {
+  const el = e.target.closest('input[data-c]'); if (!el) return;
+  const c = S.cats.find(x => x.id == el.dataset.c);
+  try {
+    if (el.dataset.f === 'sort_order') await q(sb.from('product_category').update({ sort_order: Math.round(+el.value || 0) }).eq('id', c.id));
+    else { const v = el.value.trim(); if (!v) { el.value = c.name; return; } await q(sb.from('product_category').update({ name: v }).eq('id', c.id)); }
+    await groupsChanged();
+  } catch (err) { fail(err); await groupsChanged(); }
+});
+$('#tCats').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-f="del"]'); if (!b) return;
+  const c = S.cats.find(x => x.id == b.dataset.c);
+  if (!confirm(`Delete the empty category ${c.name}?`)) return;
+  try { await q(sb.from('product_category').delete().eq('id', c.id)); await groupsChanged(); } catch (err) { fail(err); }
+});
+$('#cNew').addEventListener('click', () => dialog('New category', `<label>Name<input id="d1" required maxlength="80"></label>`, async () => {
+  const name = $('#d1').value.trim(); if (!name) throw new Error('Enter a name.');
+  await q(sb.from('product_category').insert({ name, sort_order: Math.max(0, ...S.cats.map(c => c.sort_order || 0)) + 10 }));
+  await groupsChanged();
+}));
 $('#gNew').addEventListener('click', () => dialog('New group', `
   <label>Name<input id="d1" required maxlength="80"></label>
   <label class="chk"><input type="checkbox" id="d2"> Forecast as one ALL line (like spares)</label>
@@ -467,9 +504,12 @@ function renderForecast() {
       if (mode !== 'units') { const v = fig(+l.units || 0, fPrice); return v == null ? '<td></td>' : `<td class="n fcv${chg ? ' chg' : ''}" data-v="${v}" title="Forecast ${num(l.units)} units">${num(v)}</td>`; }
       return `<td class="n"><input type="number" step="1" data-code="${esc(code)}" data-month="${l.month}" value="${+l.units}" class="fc${chg ? ' chg' : ''}" title="Forecast. Suggested ${num(l.suggested_units, 2)}" aria-label="${esc(code)} ${mLabel(m)}"></td>`;
     }).join('');
-    body.push(`<tr class="pr" data-g="${esc(grp)}"><td class="one">${esc(grp)}</td><td class="one code" title="${esc(code)}">${esc(code)}</td><td class="one desc" title="${esc(p?.description)}">${esc(p?.description)}</td>${cells}<td class="n fy" data-fy="1"></td></tr>`);
+    const cat = catOf(S.groups.find(x => x.name === grp))?.name || '';
+    body.push(`<tr class="pr" data-g="${esc(grp)}" data-c="${esc(cat)}"><td class="one">${esc(grp)}</td><td class="one code" title="${esc(code)}">${esc(code)}</td><td class="one desc" title="${esc(p?.description)}">${esc(p?.description)}</td>${cells}<td class="n fy" data-fy="1"></td></tr>`);
     const next = sorted[i + 1];
     if (!next || (next.p?.group_name || '') !== grp) body.push(`<tr class="sub" data-g="${esc(grp)}"><td class="one" colspan="3">${esc(grp)} total</td>${'<td class="n"></td>'.repeat(12)}<td class="n fy"></td></tr>`);
+    const nextCat = next ? catOf(S.groups.find(x => x.name === next.p?.group_name))?.name || '' : null;
+    if (cat && nextCat !== cat) body.push(`<tr class="csub" data-c="${esc(cat)}"><td class="one" colspan="3">${esc(cat)} total</td>${'<td class="n"></td>'.repeat(12)}<td class="n fy"></td></tr>`);
   });
   $('#tFc tbody').innerHTML = body.join('') || `<tr><td colspan="16" class="note">${S.forecasts.length ? 'Nothing in this year for this selection.' : 'Create a forecast to start.'}</td></tr>`;
   $('#tFc tfoot').innerHTML = sorted.length ? `<tr class="gt"><td colspan="3">Grand total</td>${'<td class="n"></td>'.repeat(12)}<td class="n fy"></td></tr>` : '';
@@ -483,12 +523,12 @@ function fcTotals() {
   const pct = $('#fcMode').value.endsWith('pct');
   const cellV = td => { const i = td.querySelector('input'); if (i) return i.value === '' ? null : +i.value; return td.dataset.v == null ? null : +td.dataset.v; };
   const blank = () => ({ v: Array(13).fill(0), has: Array(13).fill(false) });
-  const grand = blank(), groups = {}, rowsT = [];
+  const grand = blank(), groups = {}, cats = {}, rowsT = [];
   const add = (t, k, v) => { t.v[k] += v; t.has[k] = true; };
   for (const tr of $('#tFc tbody').querySelectorAll('tr.pr')) {
-    const g = groups[tr.dataset.g] ||= blank(), r = blank();
-    for (let k = 0; k < 12; k++) { const v = cellV(tr.children[3 + k]); if (v == null) continue; add(r, k, v); add(r, 12, v); add(g, k, v); add(grand, k, v); }
-    if (r.has[12]) { add(g, 12, r.v[12]); add(grand, 12, r.v[12]); }
+    const g = groups[tr.dataset.g] ||= blank(), c = cats[tr.dataset.c] ||= blank(), r = blank();
+    for (let k = 0; k < 12; k++) { const v = cellV(tr.children[3 + k]); if (v == null) continue; add(r, k, v); add(r, 12, v); add(g, k, v); add(c, k, v); add(grand, k, v); }
+    if (r.has[12]) { add(g, 12, r.v[12]); add(c, 12, r.v[12]); add(grand, 12, r.v[12]); }
     rowsT.push([tr, r]);
   }
   const den = k => S.fcDenom?.[k] || 0; // whole-business total for that column (see renderForecast)
@@ -499,6 +539,7 @@ function fcTotals() {
   }
   const fill = (tr, t) => { for (let k = 0; k < 13; k++) tr.children[1 + k].textContent = show(t, k); };
   for (const tr of $('#tFc tbody').querySelectorAll('tr.sub')) fill(tr, groups[tr.dataset.g] || blank());
+  for (const tr of $('#tFc tbody').querySelectorAll('tr.csub')) fill(tr, cats[tr.dataset.c] || blank());
   const gt = $('#tFc tfoot tr'); if (gt) fill(gt, grand);
 }
 S.fcSort = { by: 'code', dir: 1 };

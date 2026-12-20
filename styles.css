@@ -97,3 +97,7 @@ th.sort{cursor:pointer;user-select:none;text-decoration:underline dotted}
 #tSeason td:nth-child(-n+2),#tSeason th:nth-child(-n+2){width:1%;white-space:nowrap;padding-right:1.5em}
 #tSeason input{width:5em}
 #tGroups input.gord{width:5em}
+#tCats input.gord{width:5em}
+#tCats{max-width:60ch}
+.grid tr.csub td{background:light-dark(#d9e8dc,#23352a);font-weight:700;border-bottom:3px solid var(--line)}
+#tCats .gname{width:min(40ch,100%);text-align:left}

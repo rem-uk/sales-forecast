@@ -27,7 +27,7 @@ Users sign in with a link emailed by Supabase. Row level security only lets sign
 | `sales_report` / `sales_report_line` | One row per report loaded, and the report's own 12-month units, sales and margin per product. |
 | `sales_actual` | Units sold per product per month. A newer report overwrites months it shares with an older one. |
 | `seasonality` | Global pattern: % of a year's units sold in each calendar month. Should total 100. |
-| `price_list` / `price_list_item` | Annual price lists. A list applies from `effective_from` until the next list starts. |
+| `price_list` / `price_list_item` | Annual price lists. A list applies from `effective_from` until the next list starts. `name` is typed when the list is created and can be changed with Rename. Delete removes a list and its items (on delete cascade). |
 | `forecast` / `forecast_line` | Named forecast versions; units per product per month. `suggested_units` = calculated, `units` = the figure used (edit this). |
 
 ## Rules (functions and views)

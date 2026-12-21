@@ -359,7 +359,7 @@ async function loadPrices(selectId) {
   S.lists = await q(sb.from('price_list').select('id,effective_from,name,notes').order('effective_from', { ascending: false }));
   $('#plSel').innerHTML = S.lists.length ? S.lists.map(l => `<option value="${l.id}">${esc(l.name || 'From ' + fmtD(l.effective_from))} (from ${fmtD(l.effective_from)})</option>`).join('') : '<option value="">No price lists yet</option>';
   if (selectId) $('#plSel').value = selectId;
-  $('#plCopy').disabled = $('#plPaste').disabled = !S.lists.length;
+  $('#plCopy').disabled = $('#plPaste').disabled = $('#plRename').disabled = $('#plDel').disabled = !S.lists.length;
   await loadListItems();
 }
 async function loadListItems() {
@@ -394,12 +394,29 @@ $('#tPrices').addEventListener('change', async e => {
   } catch (err) { el.classList.add('bad'); fail(err); }
 });
 const roundOpts = '<option value="0.01">Nearest penny</option><option value="0.05">Nearest 5p</option><option value="0.5">Nearest 50p</option><option value="1">Nearest £1</option>';
+// Saves the name typed in a New list dialog (blank keeps whatever the function set).
+async function nameList(id, name) { name = name.trim(); if (id && name) await q(sb.from('price_list').update({ name }).eq('id', id)); }
+$('#plRename').onclick = () => {
+  const L = S.lists.find(l => l.id == $('#plSel').value); if (!L) return;
+  dialog('Rename price list', `<label>Name<input id="dn" maxlength="80" required value="${esc(L.name || '')}"></label>`, async () => {
+    const name = $('#dn').value.trim(); if (!name) throw new Error('Enter a name.');
+    await q(sb.from('price_list').update({ name }).eq('id', L.id));
+    await loadPrices(L.id);
+  });
+};
+$('#plDel').onclick = async () => {
+  const L = S.lists.find(l => l.id == $('#plSel').value); if (!L) return;
+  if (!confirm(`Delete the price list "${L.name || 'From ' + fmtD(L.effective_from)}" (from ${fmtD(L.effective_from)})? All its prices are removed and this cannot be undone. Forecast values then use the list in force before it.`)) return;
+  try { await q(sb.from('price_list').delete().eq('id', L.id)); await loadPrices(); await loadProductBase(); renderProducts(); } catch (err) { fail(err); }
+};
 $('#plFromAvg').onclick = () => dialog('New price list from average selling price', `
   <p class="note">Runs <code>create_price_list_from_average()</code>: price = sales ÷ units for each product in the latest report, plus any uplift, rounded.</p>
+  <label>Name<input id="dn" maxlength="80" placeholder="Prices 2027"></label>
   <label>Effective from<input type="date" id="d1" value="2026-04-01" required></label>
   <label>Uplift %<input type="number" id="d2" value="0" step="0.1"></label>
   <label>Round to<select id="d3">${roundOpts}</select></label>`, async () => {
   const id = await q(sb.rpc('create_price_list_from_average', { p_effective_from: $('#d1').value, p_uplift_pct: +$('#d2').value || 0, p_round_to: +$('#d3').value }));
+  await nameList(id, $('#dn').value);
   await loadPrices(id); await loadProductBase(); renderProducts();
 });
 $('#plCopy').onclick = () => {
@@ -407,10 +424,12 @@ $('#plCopy').onclick = () => {
   const next = (+L.effective_from.slice(0, 4) + 1) + L.effective_from.slice(4);
   dialog('New price list from ' + fmtD(L.effective_from) + ' + uplift', `
     <p class="note">Runs <code>copy_price_list()</code>: every price in this list × (1 + uplift %), rounded.</p>
+    <label>Name<input id="dn" maxlength="80" placeholder="Prices ${next.slice(0, 4)}"></label>
     <label>Effective from<input type="date" id="d1" value="${next}" required></label>
     <label>Uplift %<input type="number" id="d2" value="3" step="0.1"></label>
     <label>Round to<select id="d3">${roundOpts}</select></label>`, async () => {
     const id = await q(sb.rpc('copy_price_list', { p_from_effective: L.effective_from, p_new_effective: $('#d1').value, p_uplift_pct: +$('#d2').value || 0, p_round_to: +$('#d3').value }));
+    await nameList(id, $('#dn').value);
     await loadPrices(id);
   });
 };

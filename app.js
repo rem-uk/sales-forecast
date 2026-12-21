@@ -440,6 +440,7 @@ async function loadForecasts(selectId) {
   S.forecasts = await q(sb.from('forecast').select('*').order('created_at', { ascending: false }));
   $('#fcSel').innerHTML = S.forecasts.length ? S.forecasts.map(f => `<option value="${f.id}">${esc(f.name)}</option>`).join('') : '<option value="">No forecasts yet</option>';
   if (selectId) $('#fcSel').value = selectId;
+  $('#fcDel').disabled = !S.forecasts.length;
   await loadLines();
 }
 async function loadLines() {
@@ -500,7 +501,7 @@ function renderForecast() {
   const key = r => S.fcSort.by === 'desc' ? (r.p?.description || '') : r.code;
   const sorted = [...rows.values()].sort((x, y) => byGroup(x.p?.group_name, y.p?.group_name) || S.fcSort.dir * key(x).localeCompare(key(y), 'en-GB', { numeric: true }) || x.code.localeCompare(y.code));
   const arrow = by => S.fcSort.by === by ? (S.fcSort.dir > 0 ? ' ▲' : ' ▼') : '';
-  $('#tFc thead').innerHTML = `<tr><th>Group</th><th class="sort" data-sort="code" title="Sort by code within each group">Code${arrow('code')}</th><th class="sort" data-sort="desc" title="Sort by description within each group">Description${arrow('desc')}</th>` + months.map(m => `<th class="n">${mLabel(m)}</th>`).join('') + `<th class="n fy">${totLbl}</th></tr>`;
+  $('#tFc thead').innerHTML = `<tr><th>Group</th><th class="sort" data-sort="code" title="Sort by code within each group">Code${arrow('code')}</th><th class="sort" data-sort="desc" title="Sort by description within each group">Description${arrow('desc')}</th>` + months.map(m => `<th class="n">${mLabel(m)}</th>`).join('') + `<th class="n fy">${totLbl}</th><th class="n avg" title="Average month: the 12-month total ÷ 12">Avg</th></tr>`;
   // Each month cell carries data-v (the figure shown, units or £) so subtotals and totals can be summed from the table.
   const body = [];
   sorted.forEach(({ p, code, a, sp, f }, i) => {
@@ -515,14 +516,14 @@ function renderForecast() {
       return `<td class="n"><input type="number" step="1" data-code="${esc(code)}" data-month="${l.month}" value="${+l.units}" class="fc${chg ? ' chg' : ''}" title="Forecast. Suggested ${num(l.suggested_units, 2)}" aria-label="${esc(code)} ${mLabel(m)}"></td>`;
     }).join('');
     const cat = catOf(S.groups.find(x => x.name === grp))?.name || '';
-    body.push(`<tr class="pr" data-g="${esc(grp)}" data-c="${esc(cat)}"><td class="one">${esc(grp)}</td><td class="one code" title="${esc(code)}">${esc(code)}</td><td class="one desc" title="${esc(p?.description)}">${esc(p?.description)}</td>${cells}<td class="n fy" data-fy="1"></td></tr>`);
+    body.push(`<tr class="pr" data-g="${esc(grp)}" data-c="${esc(cat)}"><td class="one">${esc(grp)}</td><td class="one code" title="${esc(code)}">${esc(code)}</td><td class="one desc" title="${esc(p?.description)}">${esc(p?.description)}</td>${cells}<td class="n fy" data-fy="1"></td><td class="n avg"></td></tr>`);
     const next = sorted[i + 1];
-    if (!next || (next.p?.group_name || '') !== grp) body.push(`<tr class="sub" data-g="${esc(grp)}"><td class="one" colspan="3">${esc(grp)} total</td>${'<td class="n"></td>'.repeat(12)}<td class="n fy"></td></tr>`);
+    if (!next || (next.p?.group_name || '') !== grp) body.push(`<tr class="sub" data-g="${esc(grp)}"><td class="one" colspan="3">${esc(grp)} total</td>${'<td class="n"></td>'.repeat(12)}<td class="n fy"></td><td class="n avg"></td></tr>`);
     const nextCat = next ? catOf(S.groups.find(x => x.name === next.p?.group_name))?.name || '' : null;
-    if (cat && nextCat !== cat) body.push(`<tr class="csub" data-c="${esc(cat)}"><td class="one" colspan="3">${esc(cat)} total</td>${'<td class="n"></td>'.repeat(12)}<td class="n fy"></td></tr>`);
+    if (cat && nextCat !== cat) body.push(`<tr class="csub" data-c="${esc(cat)}"><td class="one" colspan="3">${esc(cat)} total</td>${'<td class="n"></td>'.repeat(12)}<td class="n fy"></td><td class="n avg"></td></tr>`);
   });
-  $('#tFc tbody').innerHTML = body.join('') || `<tr><td colspan="16" class="note">${S.forecasts.length ? 'Nothing in this year for this selection.' : 'Create a forecast to start.'}</td></tr>`;
-  $('#tFc tfoot').innerHTML = sorted.length ? `<tr class="gt"><td colspan="3">Grand total</td>${'<td class="n"></td>'.repeat(12)}<td class="n fy"></td></tr>` : '';
+  $('#tFc tbody').innerHTML = body.join('') || `<tr><td colspan="17" class="note">${S.forecasts.length ? 'Nothing in this year for this selection.' : 'Create a forecast to start.'}</td></tr>`;
+  $('#tFc tfoot').innerHTML = sorted.length ? `<tr class="gt"><td colspan="3">Grand total</td>${'<td class="n"></td>'.repeat(12)}<td class="n fy"></td><td class="n avg"></td></tr>` : '';
   fcTotals();
 }
 // Sums the table: each product's year total, each group subtotal row, and the grand total row.
@@ -543,11 +544,14 @@ function fcTotals() {
   }
   const den = k => S.fcDenom?.[k] || 0; // whole-business total for that column (see renderForecast)
   const show = (t, k) => !t.has[k] ? '' : pct ? (den(k) ? fmtPct(t.v[k] / den(k) * 100) : '') : num(t.v[k]);
+  // Avg column: the 12-month total ÷ 12 (units to 1 dp, £ to 0 dp). As a % of the business it is the same share as the total.
+  const showAvg = t => !t.has[12] ? '' : pct ? show(t, 12) : num(t.v[12] / 12, $('#fcMode').value === 'units' ? 1 : 0);
   for (const [tr, r] of rowsT) {
     tr.children[15].textContent = show(r, 12);
+    tr.children[16].textContent = showAvg(r);
     if (pct) for (let k = 0; k < 12; k++) { const td = tr.children[3 + k]; if (td.dataset.v != null) td.textContent = show(r, k); }
   }
-  const fill = (tr, t) => { for (let k = 0; k < 13; k++) tr.children[1 + k].textContent = show(t, k); };
+  const fill = (tr, t) => { for (let k = 0; k < 13; k++) tr.children[1 + k].textContent = show(t, k); tr.children[14].textContent = showAvg(t); };
   for (const tr of $('#tFc tbody').querySelectorAll('tr.sub')) fill(tr, groups[tr.dataset.g] || blank());
   for (const tr of $('#tFc tbody').querySelectorAll('tr.csub')) fill(tr, cats[tr.dataset.c] || blank());
   const gt = $('#tFc tfoot tr'); if (gt) fill(gt, grand);
@@ -583,6 +587,17 @@ $('#fcNew').onclick = () => dialog('New forecast', `
   const id = await q(sb.rpc('create_forecast', { p_name: $('#d1').value.trim(), p_start: $('#d2').value + '-01', p_end: $('#d3').value + '-01' }));
   await loadForecasts(id);
 });
+
+$('#fcDel').onclick = async () => {
+  const id = +$('#fcSel').value, f = S.forecasts.find(x => x.id === id);
+  if (!f) return;
+  if (!confirm(`Delete the forecast "${f.name}"? All its lines are removed and this cannot be undone.`)) return;
+  try {
+    await q(sb.from('forecast').delete().eq('id', id));
+    S.forecasts = [];
+    await loadForecasts();
+  } catch (err) { fail(err); }
+};
 
 /* ---------- chart ---------- */
 // Categorical slots in fixed order (validated palette); a group keeps its colour while the page is open.

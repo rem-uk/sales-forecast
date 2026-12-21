@@ -440,6 +440,7 @@ async function loadForecasts(selectId) {
   S.forecasts = await q(sb.from('forecast').select('*').order('created_at', { ascending: false }));
   $('#fcSel').innerHTML = S.forecasts.length ? S.forecasts.map(f => `<option value="${f.id}">${esc(f.name)}</option>`).join('') : '<option value="">No forecasts yet</option>';
   if (selectId) $('#fcSel').value = selectId;
+  $('#fcDel').disabled = !S.forecasts.length;
   await loadLines();
 }
 async function loadLines() {
@@ -583,6 +584,17 @@ $('#fcNew').onclick = () => dialog('New forecast', `
   const id = await q(sb.rpc('create_forecast', { p_name: $('#d1').value.trim(), p_start: $('#d2').value + '-01', p_end: $('#d3').value + '-01' }));
   await loadForecasts(id);
 });
+
+$('#fcDel').onclick = async () => {
+  const id = +$('#fcSel').value, f = S.forecasts.find(x => x.id === id);
+  if (!f) return;
+  if (!confirm(`Delete the forecast "${f.name}"? All its lines are removed and this cannot be undone.`)) return;
+  try {
+    await q(sb.from('forecast').delete().eq('id', id));
+    S.forecasts = [];
+    await loadForecasts();
+  } catch (err) { fail(err); }
+};
 
 /* ---------- chart ---------- */
 // Categorical slots in fixed order (validated palette); a group keeps its colour while the page is open.

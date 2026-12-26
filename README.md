@@ -4,7 +4,7 @@ Screens for the unit sales forecast held in the `rem_forecast` schema of the **s
 All data and all calculation rules live in Supabase, so everything the screens show can be checked in the
 Table Editor or SQL Editor. The web page only reads and writes those tables and calls the functions below.
 
-Live site: https://rem-uk.github.io/sales-forecast/
+Live site: https://sales.rem-uk.com/ (custom domain on GitHub Pages; https://rem-uk.github.io/sales-forecast/ redirects to it)
 
 It is a static site (plain HTML and JavaScript, no build step) served by GitHub Pages.
 Users sign in with a link emailed by Supabase. Row level security only lets signed-in users whose email is in `app_user` read or write.
@@ -12,10 +12,10 @@ Users sign in with a link emailed by Supabase. Row level security only lets sign
 ## Setup
 
 1. **Expose the schema to the API.** Supabase dashboard → Project Settings → Data API → *Exposed schemas*: add `rem_forecast`.
-2. **GitHub Pages.** Repository Settings → Pages → *Deploy from a branch*, branch `main`, folder `/ (root)`.
-3. **Sign-in link.** Supabase → Authentication → URL Configuration: set *Site URL* to `https://rem-uk.github.io/sales-forecast/` (or add it under *Redirect URLs*).
+2. **GitHub Pages.** Repository Settings → Pages → *Deploy from a branch*, branch `main`, folder `/ (root)`. Custom domain: `sales.rem-uk.com`, with a Cloudflare DNS record `CNAME sales → rem-uk.github.io` set to *DNS only*.
+3. **Sign-in link.** Supabase → Authentication → URL Configuration: set *Site URL* to `https://sales.rem-uk.com/`.
 4. **Who has access.** Add each person's lower-case email to the `app_user` table. The first time they request a link, Supabase creates their login.
-5. **Sign-in email.** Supabase's built-in email only sends to members of the Supabase organisation. For anyone else, set up *Authentication → Emails → SMTP Settings* with a company mailbox or email service.
+5. **Sign-in email.** Supabase's built-in email only sends to members of the Supabase organisation. For anyone else, set up *Authentication → Emails → SMTP Settings* with an email service that sends from `rem-uk.com`.
 
 ## Tables (`rem_forecast`)
 

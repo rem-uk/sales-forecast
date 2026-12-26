@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { SUPABASE_URL, SUPABASE_KEY, SCHEMA } from './config.js';
+import { SUPABASE_URL, SUPABASE_KEY, SCHEMA } from './config.js?v=33';
 import { parseReport } from './report-parser.js';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { db: { schema: SCHEMA } });

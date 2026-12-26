@@ -1,6 +1,6 @@
 # REM sales forecast
 
-Screens for the unit sales forecast held in the `rem_forecast` schema of the **burwain** Supabase project.
+Screens for the unit sales forecast held in the `rem_forecast` schema of the **sales-forecast** Supabase project (organisation **rem**).
 All data and all calculation rules live in Supabase, so everything the screens show can be checked in the
 Table Editor or SQL Editor. The web page only reads and writes those tables and calls the functions below.
 
@@ -15,6 +15,7 @@ Users sign in with a link emailed by Supabase. Row level security only lets sign
 2. **GitHub Pages.** Repository Settings → Pages → *Deploy from a branch*, branch `main`, folder `/ (root)`.
 3. **Sign-in link.** Supabase → Authentication → URL Configuration: set *Site URL* to `https://rem-uk.github.io/sales-forecast/` (or add it under *Redirect URLs*).
 4. **Who has access.** Add each person's lower-case email to the `app_user` table. The first time they request a link, Supabase creates their login.
+5. **Sign-in email.** Supabase's built-in email only sends to members of the Supabase organisation. For anyone else, set up *Authentication → Emails → SMTP Settings* with a company mailbox or email service.
 
 ## Tables (`rem_forecast`)
 
